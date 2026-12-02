@@ -1,0 +1,35 @@
+import { Router } from "express";
+import {
+  registerCenter,
+  getCenterDashboard,
+  getCenterProfile,
+  updateCenterProfile,
+  updateCenterSettings,
+  createBranch,
+  getCenterBranches,
+  getBranchById,
+  updateBranch,
+  deleteBranch,
+  updateBranchStatus,
+} from "../../controllers/center/center.controller.js";
+
+const router = Router();
+
+router.post("/register", registerCenter);
+
+router.get("/:centerId/dashboard", getCenterDashboard);
+router.get("/:centerId/profile", getCenterProfile);
+router.put("/:centerId/profile", updateCenterProfile);
+router.patch("/:centerId/profile", updateCenterProfile);
+router.put("/:centerId/settings", updateCenterSettings);
+router.patch("/:centerId/settings", updateCenterSettings);
+
+router.post("/:centerId/branches", createBranch);
+router.get("/:centerId/branches", getCenterBranches);
+router.get("/:centerId/branches/:branchId", getBranchById);
+router.put("/:centerId/branches/:branchId", updateBranch);
+router.patch("/:centerId/branches/:branchId", updateBranch);
+router.patch("/:centerId/branches/:branchId/status", updateBranchStatus);
+router.delete("/:centerId/branches/:branchId", deleteBranch);
+
+export default router;
