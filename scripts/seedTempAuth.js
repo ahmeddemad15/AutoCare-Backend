@@ -3,6 +3,7 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { connectDB } from "../config/db.js";
+import { isTempAuthEnabled } from "../config/tempAuth.js";
 import { Branch } from "../models/center/branch.model.js";
 import { ServiceCenter } from "../models/center/center.model.js";
 import { TempAuthUser } from "../models/tempAuthUser.model.js";
@@ -19,8 +20,8 @@ const requiredVariables = [
 ];
 
 async function seedTempAuth() {
-  if (process.env.NODE_ENV !== "development") {
-    throw new Error("Temporary auth data can only be seeded in development.");
+  if (!isTempAuthEnabled()) {
+    throw new Error("Temporary auth data is not enabled.");
   }
 
   const missing = requiredVariables.filter((name) => !process.env[name]);

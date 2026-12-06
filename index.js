@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import { connectDB } from "./config/db.js";
+import { isTempAuthEnabled } from "./config/tempAuth.js";
 import { authenticateTempAuth } from "./middlewares/tempAuth.middleware.js";
 import centerRoutes from "./routes/center/center.routes.js";
 import tempAuthRoutes from "./routes/tempAuth.routes.js";
@@ -9,7 +10,7 @@ const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
   (process.env.FRONTEND_ORIGINS ||
-    "http://localhost:5173,http://127.0.0.1:5173")
+    "https://autocare-sandy-seven.vercel.app,http://localhost:5173,http://127.0.0.1:5173")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
@@ -33,7 +34,7 @@ app.use((req, res, next) => {
   return next();
 });
 app.use(express.json());
-if (process.env.NODE_ENV === "development") {
+if (isTempAuthEnabled()) {
   app.use("/api/temp-auth", tempAuthRoutes);
   app.use("/api/centers", authenticateTempAuth, centerRoutes);
 } else {

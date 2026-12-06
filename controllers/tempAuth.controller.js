@@ -1,11 +1,12 @@
 // TODO: Temporary auth for local testing - remove before merging with Ahmed's auth
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { isTempAuthEnabled } from "../config/tempAuth.js";
 import { ServiceCenter } from "../models/center/center.model.js";
 import { TempAuthUser } from "../models/tempAuthUser.model.js";
 
 export async function loginWithTempAuth(req, res) {
-  if (process.env.NODE_ENV !== "development") {
+  if (!isTempAuthEnabled()) {
     return res.sendStatus(404);
   }
 

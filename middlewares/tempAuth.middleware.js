@@ -1,10 +1,11 @@
 // TODO: Temporary auth for local testing - remove before merging with Ahmed's auth
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import { isTempAuthEnabled } from "../config/tempAuth.js";
 import { TempAuthUser } from "../models/tempAuthUser.model.js";
 
 export async function authenticateTempAuth(req, res, next) {
-  if (process.env.NODE_ENV !== "development") {
+  if (!isTempAuthEnabled()) {
     return res.status(401).json({ message: "Authentication required." });
   }
 
