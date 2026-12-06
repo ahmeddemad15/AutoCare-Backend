@@ -22,6 +22,7 @@ const serviceCenterSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      unique: true,
     },
     name: { type: String, required: true, trim: true, maxlength: 100 },
     branchLabel: { type: String, trim: true, maxlength: 100 },
@@ -48,7 +49,6 @@ const serviceCenterSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-serviceCenterSchema.index({ owner: 1 });
 serviceCenterSchema.index({ status: 1 });
 
 export const ServiceCenter =

@@ -7,7 +7,7 @@ function isValidObjectId(id) {
 }
 
 function getCenterId(req) {
-  return req.user?.centerId || req.centerId || req.params.centerId;
+  return req.center?._id || req.user?.centerId || req.centerId || req.params.centerId;
 }
 
 function getOwnerId(req) {
@@ -35,9 +35,11 @@ export async function registerCenter(req, res) {
       owner,
       status: "pending",
     });
-
     return res.status(201).json({ center });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ message: "A center is already registered for this user." });
+    }
     if (error?.name === "ValidationError") {
       return res.status(400).json({ message: error.message });
     }
@@ -81,6 +83,17 @@ export async function getCenterProfile(req, res) {
     return res.json({ center });
   } catch {
     return res.status(500).json({ message: "Could not load center profile." });
+  }
+}
+
+export async function getCenterSettings(req, res) {
+  try {
+    const centerId = getCenterId(req);
+    const center = await ServiceCenter.findById(centerId).select("settings");
+    if (!center) return centerNotFound(res);
+    return res.json({ settings: center.settings });
+  } catch {
+    return res.status(500).json({ message: "Could not load center settings." });
   }
 }
 

@@ -3,6 +3,7 @@ import {
   registerCenter,
   getCenterDashboard,
   getCenterProfile,
+  getCenterSettings,
   updateCenterProfile,
   updateCenterSettings,
   createBranch,
@@ -12,13 +13,17 @@ import {
   deleteBranch,
   updateBranchStatus,
 } from "../../controllers/center/center.controller.js";
+import { requireOwnedCenter } from "../../middlewares/centerAccess.middleware.js";
 
 const router = Router();
 
 router.post("/register", registerCenter);
 
+router.use("/:centerId", requireOwnedCenter);
+
 router.get("/:centerId/dashboard", getCenterDashboard);
 router.get("/:centerId/profile", getCenterProfile);
+router.get("/:centerId/settings", getCenterSettings);
 router.put("/:centerId/profile", updateCenterProfile);
 router.patch("/:centerId/profile", updateCenterProfile);
 router.put("/:centerId/settings", updateCenterSettings);
