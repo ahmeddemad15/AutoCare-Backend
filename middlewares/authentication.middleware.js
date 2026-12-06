@@ -9,13 +9,13 @@ export async function authMiddleware(req, res, next) {
     return res.status(503).json({ message: "Authentication is not configured." });
   }
 
-  const match = /^Bearer\s+(.+)$/i.exec(req.get("authorization") || "");
-  if (!match) {
+  const [scheme, token] = (req.get("authorization") || "").trim().split(" ");
+  if (scheme?.toLowerCase() !== "bearer" || !token) {
     return res.status(401).json({ message: "Authentication required." });
   }
 
   try {
-    const payload = jwt.verify(match[1], secret);
+    const payload = jwt.verify(token, secret);
     if (typeof payload === "string" || !mongoose.Types.ObjectId.isValid(payload.sub)) {
       return res.status(401).json({ message: "Invalid authentication token." });
     }

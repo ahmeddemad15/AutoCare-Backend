@@ -3,9 +3,14 @@ import { User } from "../../models/user/user.model.js";
 import { ServiceCenter } from "../../models/center/center.model.js";
 import { CenterApplication } from "../../models/centerApplication/centerApplication.model.js";
 
-const USER_ROLES = ["owner", "center", "admin"];
-const USER_STATUSES = ["active", "suspended"];
-const CENTER_STATUSES = ["pending", "approved", "rejected", "suspended"];
+const USER_ROLES = new Set(["owner", "center", "admin"]);
+const USER_STATUSES = new Set(["active", "suspended"]);
+const CENTER_STATUSES = new Set(["pending", "approved", "rejected", "suspended"]);
+
+// Returns our own constant, never the raw query value, so filters can't carry operators.
+function allowedValue(allowed, value) {
+  return [...allowed].find((item) => item === value);
+}
 
 function invalidId(res, what) {
   return res.status(400).json({ message: `Invalid ${what} id.` });
@@ -13,8 +18,10 @@ function invalidId(res, what) {
 
 export async function getAllUsers(req, res) {
   const filter = {};
-  if (USER_ROLES.includes(req.query.role)) filter.role = req.query.role;
-  if (USER_STATUSES.includes(req.query.status)) filter.status = req.query.status;
+  const role = allowedValue(USER_ROLES, req.query.role);
+  const status = allowedValue(USER_STATUSES, req.query.status);
+  if (role) filter.role = role;
+  if (status) filter.status = status;
 
   try {
     const users = await User.find(filter).sort({ createdAt: -1 });
@@ -28,7 +35,7 @@ export async function updateUserStatus(req, res) {
   const { userId } = req.params;
   const { status } = req.body || {};
   if (!mongoose.Types.ObjectId.isValid(userId)) return invalidId(res, "user");
-  if (!USER_STATUSES.includes(status)) {
+  if (!USER_STATUSES.has(status)) {
     return res.status(400).json({ message: "Status must be active or suspended." });
   }
   if (userId === req.user._id) {
@@ -45,7 +52,8 @@ export async function updateUserStatus(req, res) {
 }
 
 export async function getAllCenters(req, res) {
-  const filter = CENTER_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
+  const status = allowedValue(CENTER_STATUSES, req.query.status);
+  const filter = status ? { status } : {};
 
   try {
     const centers = await ServiceCenter.find(filter)
@@ -140,7 +148,7 @@ export async function rejectCenterApplication(req, res) {
     if (!application) return;
 
     const center = await ServiceCenter.findOne({ owner: application.applicant._id });
-    if (center && center.status === "pending") {
+    if (center?.status === "pending") {
       center.status = "rejected";
       await center.save();
     }

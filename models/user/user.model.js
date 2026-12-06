@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
+import { isValidEmail } from "../../utils/isValidEmail.js";
 
 const userSchema = new mongoose.Schema(
   {
@@ -10,7 +11,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       trim: true,
       lowercase: true,
-      match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+      validate: { validator: isValidEmail, message: "A valid email is required." },
     },
     phone: { type: String, trim: true, match: /^01[0125]\d{8}$/ },
     password: { type: String, required: true, minlength: 8, select: false },

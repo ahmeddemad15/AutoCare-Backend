@@ -1,8 +1,8 @@
 import jwt from "jsonwebtoken";
 import { User } from "../../models/user/user.model.js";
 import { CenterApplication } from "../../models/centerApplication/centerApplication.model.js";
+import { isValidEmail } from "../../utils/isValidEmail.js";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^01[0125]\d{8}$/;
 
 function text(value) {
@@ -18,7 +18,7 @@ function signToken(user) {
 
 function validateRegistration({ name, email, phone, password, centerName, isCenter }) {
   if (name.length < 3) return "Name must be at least 3 characters.";
-  if (!EMAIL_PATTERN.test(email)) return "A valid email is required.";
+  if (!isValidEmail(email)) return "A valid email is required.";
   if (phone && !PHONE_PATTERN.test(phone)) return "A valid Egyptian mobile number is required.";
   if (password.length < 8) return "Password must be at least 8 characters.";
   if (isCenter && !centerName) return "Center name is required for center accounts.";
