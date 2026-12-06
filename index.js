@@ -4,6 +4,9 @@ import { connectDB } from "./config/db.js";
 import { authenticateTempAuth } from "./middlewares/tempAuth.middleware.js";
 import centerRoutes from "./routes/center/center.routes.js";
 import tempAuthRoutes from "./routes/tempAuth.routes.js";
+import authRoutes from "./routes/auth/auth.routes.js";
+import userRoutes from "./routes/user/user.routes.js";
+import adminRoutes from "./routes/admin/admin.routes.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -39,6 +42,10 @@ if (process.env.NODE_ENV === "development") {
 } else {
   app.use("/api/centers", centerRoutes);
 }
+
+app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/admin", adminRoutes);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
