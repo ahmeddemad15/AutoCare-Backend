@@ -18,6 +18,13 @@ function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
+// Converts request input to an ObjectId, or null. Nothing tainted reaches a query.
+function readObjectId(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!isValidObjectId(raw)) return null;
+  return new mongoose.Types.ObjectId(raw);
+}
+
 function invalidId(res, what) {
   return res.status(400).json({ message: `Invalid ${what} id.` });
 }
@@ -36,13 +43,14 @@ function currentUserId(req) {
 }
 
 export async function createReport(req, res) {
-  const userId = currentUserId(req);
-  if (!userId || !isValidObjectId(userId)) {
+  const userId = readObjectId(currentUserId(req));
+  if (!userId) {
     return res.status(401).json({ message: "Authentication required." });
   }
 
   const body = req.body || {};
-  if (!isValidObjectId(body.service)) {
+  const serviceId = readObjectId(body.service);
+  if (!serviceId) {
     return res.status(400).json({ message: "A valid service id is required." });
   }
 
@@ -56,11 +64,11 @@ export async function createReport(req, res) {
   }
 
   try {
-    if (!(await Service.exists({ _id: body.service }))) {
+    if (!(await Service.exists({ _id: serviceId }))) {
       return res.status(404).json({ message: "Service not found." });
     }
 
-    const report = await Report.create({ user: userId, service: body.service, reason });
+    const report = await Report.create({ user: userId, service: serviceId, reason });
     await report.populate(POPULATE);
 
     return res.status(201).json({ report });
@@ -80,13 +88,15 @@ export async function getAllReports(req, res) {
   if (status) filter.status = status;
 
   if (req.query.service !== undefined && req.query.service !== "") {
-    if (!isValidObjectId(req.query.service)) return invalidId(res, "service");
-    filter.service = req.query.service;
+    const serviceId = readObjectId(req.query.service);
+    if (!serviceId) return invalidId(res, "service");
+    filter.service = serviceId;
   }
 
   if (req.query.user !== undefined && req.query.user !== "") {
-    if (!isValidObjectId(req.query.user)) return invalidId(res, "user");
-    filter.user = req.query.user;
+    const userId = readObjectId(req.query.user);
+    if (!userId) return invalidId(res, "user");
+    filter.user = userId;
   }
 
   try {
@@ -102,12 +112,12 @@ export async function getAllReports(req, res) {
 }
 
 export async function resolveReport(req, res) {
-  const { reportId } = req.params;
-  if (!isValidObjectId(reportId)) return invalidId(res, "report");
+  const reportId = readObjectId(req.params.reportId);
+  if (!reportId) return invalidId(res, "report");
 
   const body = req.body || {};
   const resolutionNote = body.resolutionNote === undefined ? undefined : text(body.resolutionNote);
-  if (resolutionNote !== undefined && resolutionNote.length > 1000) {
+  if ((resolutionNote?.length ?? 0) > 1000) {
     return res.status(400).json({ message: "Resolution note cannot be longer than 1000 characters." });
   }
 

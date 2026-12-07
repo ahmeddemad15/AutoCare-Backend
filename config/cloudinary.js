@@ -50,7 +50,13 @@ export function uploadImageBuffer(buffer, { folder = CLOUDINARY_FOLDER } = {}) {
         resource_type: "image",
         transformation: [{ width: 1200, height: 1200, crop: "limit" }, { quality: "auto" }],
       },
-      (error, result) => (error ? reject(error) : resolve(result)),
+      (error, result) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve(result);
+      },
     );
 
     stream.end(buffer);

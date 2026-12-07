@@ -8,19 +8,34 @@ const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "im
 // from the controller. That works with every multer version and needs no extra package.
 const storage = multer.memoryStorage();
 
+function imageTypeError() {
+  const error = new Error("Only JPG, PNG or WebP images are allowed.");
+  error.statusCode = 400;
+  return error;
+}
+
 const imageUpload = multer({
   storage,
   limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: 1 },
-  fileFilter(_req, file, callback) {
+  fileFilter(request, file, callback) {
     if (ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       callback(null, true);
       return;
     }
-    const error = new Error("Only JPG, PNG or WebP images are allowed.");
-    error.statusCode = 400;
-    callback(error);
+    callback(imageTypeError());
   },
 });
+
+const MULTER_ERROR_MESSAGES = {
+  LIMIT_FILE_SIZE: () => `Image is too large. Maximum size is ${MAX_IMAGE_SIZE_MB}MB.`,
+  LIMIT_UNEXPECTED_FILE: (error) =>
+    `Unexpected file field "${error.field}". Use the field name "image".`,
+};
+
+function multerMessage(error) {
+  const buildMessage = MULTER_ERROR_MESSAGES[error.code];
+  return buildMessage ? buildMessage(error) : "Could not upload the image.";
+}
 
 // Use as: router.post("/", uploadServiceImage, createService)
 // The form-data field name must be "image".
@@ -32,13 +47,7 @@ export function uploadServiceImage(req, res, next) {
     }
 
     if (error instanceof multer.MulterError) {
-      const message =
-        error.code === "LIMIT_FILE_SIZE"
-          ? `Image is too large. Maximum size is ${MAX_IMAGE_SIZE_MB}MB.`
-          : error.code === "LIMIT_UNEXPECTED_FILE"
-            ? `Unexpected file field "${error.field}". Use the field name "image".`
-            : "Could not upload the image.";
-      return res.status(400).json({ message });
+      return res.status(400).json({ message: multerMessage(error) });
     }
 
     return res.status(error.statusCode || 400).json({ message: error.message });

@@ -20,7 +20,7 @@ serviceSchema.index({ category: 1, isActive: 1 });
 serviceSchema.index({ createdAt: -1 });
 
 serviceSchema.set("toJSON", {
-  transform: (_doc, ret) => {
+  transform: (doc, ret) => {
     delete ret.imagePublicId;
     delete ret.__v;
     return ret;

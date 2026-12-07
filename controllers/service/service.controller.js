@@ -13,13 +13,14 @@ const SORT_OPTIONS = {
 };
 
 const IMAGE_URL_PATTERN = /^https?:\/\/\S+$/i;
+const MAX_SEARCH_LENGTH = 100;
 
 function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
-function invalidId(res) {
-  return res.status(400).json({ message: "Invalid service id." });
+function invalidId(res, what = "service") {
+  return res.status(400).json({ message: `Invalid ${what} id.` });
 }
 
 function serviceNotFound(res) {
@@ -30,8 +31,12 @@ function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function isBlank(value) {
+  return value === undefined || value === null || String(value).trim() === "";
+}
+
 function hasValue(body, key) {
-  return body[key] !== undefined && body[key] !== null && String(body[key]).trim() !== "";
+  return !isBlank(body[key]);
 }
 
 // "true"/"false" strings arrive from form-data, so accept both forms.
@@ -49,46 +54,107 @@ function readSort(value) {
 }
 
 function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return value.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
+
+// --- input checks: one small function per field, each returns a message or "" ---
+
+function checkName(value) {
+  const name = text(value);
+  if (!name) return "Service name is required.";
+  if (name.length > 100) return "Service name cannot be longer than 100 characters.";
+  return "";
+}
+
+function checkDescription(value) {
+  const description = text(value);
+  if (!description) return "Service description is required.";
+  if (description.length > 1000) return "Description cannot be longer than 1000 characters.";
+  return "";
+}
+
+function checkCategory(value) {
+  const category = text(value);
+  if (!category) return "Service category is required.";
+  if (category.length > 60) return "Category cannot be longer than 60 characters.";
+  return "";
+}
+
+function checkPrice(value) {
+  if (isBlank(value)) return "Service price is required.";
+  const price = Number(value);
+  if (!Number.isFinite(price)) return "Price must be a number.";
+  if (price < 0) return "Price cannot be negative.";
+  return "";
+}
+
+function checkImage(value) {
+  if (isBlank(value)) return "";
+  return IMAGE_URL_PATTERN.test(text(value)) ? "" : "Image must be a valid http(s) URL.";
+}
+
+function checkIsActive(value) {
+  if (isBlank(value)) return "";
+  return toBoolean(value) === undefined ? "isActive must be true or false." : "";
+}
+
+const FIELD_CHECKS = [
+  ["name", checkName],
+  ["description", checkDescription],
+  ["category", checkCategory],
+  ["price", checkPrice],
+  ["image", checkImage],
+  ["isActive", checkIsActive],
+];
 
 // Returns an error message, or "" when the input is valid.
 // partial = true checks only the fields that were sent (updates).
 function validateServiceInput(body, { partial = false } = {}) {
-  if (!partial || hasValue(body, "name")) {
-    const name = text(body.name);
-    if (!name) return "Service name is required.";
-    if (name.length > 100) return "Service name cannot be longer than 100 characters.";
+  const source = body || {};
+  for (const [key, check] of FIELD_CHECKS) {
+    if (partial && !hasValue(source, key)) continue;
+    const message = check(source[key]);
+    if (message) return message;
   }
-
-  if (!partial || hasValue(body, "description")) {
-    const description = text(body.description);
-    if (!description) return "Service description is required.";
-    if (description.length > 1000) return "Description cannot be longer than 1000 characters.";
-  }
-
-  if (!partial || hasValue(body, "category")) {
-    const category = text(body.category);
-    if (!category) return "Service category is required.";
-    if (category.length > 60) return "Category cannot be longer than 60 characters.";
-  }
-
-  if (!partial || hasValue(body, "price")) {
-    if (!hasValue(body, "price")) return "Service price is required.";
-    const price = Number(body.price);
-    if (!Number.isFinite(price)) return "Price must be a number.";
-    if (price < 0) return "Price cannot be negative.";
-  }
-
-  if (hasValue(body, "image") && !IMAGE_URL_PATTERN.test(text(body.image))) {
-    return "Image must be a valid http(s) URL.";
-  }
-
-  if (hasValue(body, "isActive") && toBoolean(body.isActive) === undefined) {
-    return "isActive must be true or false.";
-  }
-
   return "";
+}
+
+// --- query filters ---
+// Every value that reaches a Mongoose filter is converted to a plain number, boolean,
+// ObjectId or allow-listed string first, so no query operator can arrive from a request.
+
+function readObjectId(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!isValidObjectId(raw)) return null;
+  return new mongoose.Types.ObjectId(raw);
+}
+
+function readNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
+function readIsActiveFilter(query) {
+  return toBoolean(query.isActive);
+}
+
+function readPriceRange(query) {
+  const minPrice = readNumber(query.minPrice);
+  const maxPrice = readNumber(query.maxPrice);
+  const range = {};
+
+  if (minPrice !== undefined) range.$gte = minPrice;
+  if (maxPrice !== undefined) range.$lte = maxPrice;
+  return Object.keys(range).length > 0 ? range : undefined;
+}
+
+// Only letters, digits, spaces and a few punctuation marks survive, then the result is
+// escaped and capped, so the pattern can only match literal text.
+function readSearchPattern(search) {
+  const value = text(search)
+    .replace(/[^\p{L}\p{N}\s&'.\-]/gu, "")
+    .slice(0, MAX_SEARCH_LENGTH);
+  return value ? escapeRegex(value) : "";
 }
 
 function buildServiceFilter(query, { onlyActive = false } = {}) {
@@ -96,28 +162,25 @@ function buildServiceFilter(query, { onlyActive = false } = {}) {
 
   if (onlyActive) {
     filter.isActive = true;
-  } else if (query.isActive !== undefined && query.isActive !== "") {
-    const isActive = toBoolean(query.isActive);
+  } else {
+    const isActive = readIsActiveFilter(query);
     if (isActive !== undefined) filter.isActive = isActive;
   }
 
-  const category = text(query.category).toLowerCase();
+  const category = String(text(query.category)).toLowerCase().slice(0, 60);
   if (category) filter.category = category;
 
-  const search = text(query.search);
-  if (search) {
-    const pattern = new RegExp(escapeRegex(search), "i");
-    filter.$or = [{ name: pattern }, { description: pattern }, { category: pattern }];
+  const pattern = readSearchPattern(query.search);
+  if (pattern) {
+    filter.$or = [
+      { name: { $regex: pattern, $options: "i" } },
+      { description: { $regex: pattern, $options: "i" } },
+      { category: { $regex: pattern, $options: "i" } },
+    ];
   }
 
-  const minPrice = Number(query.minPrice);
-  const maxPrice = Number(query.maxPrice);
-  if (query.minPrice !== undefined && query.minPrice !== "" && Number.isFinite(minPrice)) {
-    filter.price = { ...filter.price, $gte: minPrice };
-  }
-  if (query.maxPrice !== undefined && query.maxPrice !== "" && Number.isFinite(maxPrice)) {
-    filter.price = { ...filter.price, $lte: maxPrice };
-  }
+  const priceRange = readPriceRange(query);
+  if (priceRange) filter.price = priceRange;
 
   return filter;
 }
@@ -138,6 +201,19 @@ async function listServices(req, res, { onlyActive }) {
   }
 }
 
+// Streams req.file to Cloudinary. On failure it answers the request and reports it.
+async function uploadRequestImage(req, res) {
+  if (!req.file) return { uploaded: null };
+
+  try {
+    return { uploaded: await uploadImageBuffer(req.file.buffer) };
+  } catch (error) {
+    console.error(`Could not upload the service image: ${error.message}`);
+    res.status(502).json({ message: "Could not upload the image to Cloudinary." });
+    return { failed: true };
+  }
+}
+
 export async function createService(req, res) {
   const body = req.body || {};
   const message = validateServiceInput(body);
@@ -147,15 +223,9 @@ export async function createService(req, res) {
     return res.status(503).json({ message: "Image upload is not configured." });
   }
 
-  let uploadedImage = null;
-  if (req.file) {
-    try {
-      uploadedImage = await uploadImageBuffer(req.file.buffer);
-    } catch (error) {
-      console.error(`Could not upload the service image: ${error.message}`);
-      return res.status(502).json({ message: "Could not upload the image to Cloudinary." });
-    }
-  }
+  const upload = await uploadRequestImage(req, res);
+  if (upload.failed) return;
+  const uploadedImage = upload.uploaded;
 
   try {
     const service = await Service.create({
@@ -188,8 +258,8 @@ export async function getActiveServices(req, res) {
 }
 
 export async function getServiceById(req, res) {
-  const { serviceId } = req.params;
-  if (!isValidObjectId(serviceId)) return invalidId(res);
+  const serviceId = readObjectId(req.params.serviceId);
+  if (!serviceId) return invalidId(res);
 
   try {
     const service = await Service.findById(serviceId);
@@ -200,9 +270,59 @@ export async function getServiceById(req, res) {
   }
 }
 
+const FIELD_APPLIERS = {
+  name: (service, value) => {
+    service.name = text(value);
+  },
+  description: (service, value) => {
+    service.description = text(value);
+  },
+  category: (service, value) => {
+    service.category = text(value).toLowerCase();
+  },
+  price: (service, value) => {
+    service.price = Number(value);
+  },
+  isActive: (service, value) => {
+    service.isActive = toBoolean(value);
+  },
+};
+
+function applyServiceFields(service, body) {
+  for (const [key, apply] of Object.entries(FIELD_APPLIERS)) {
+    if (body[key] !== undefined) apply(service, body[key]);
+  }
+}
+
+// Applies the image part of an update: { failed } or { changed }.
+async function applyImageChange(service, req, body, res) {
+  const removeImage = toBoolean(body.removeImage) === true;
+
+  if (req.file) {
+    const upload = await uploadRequestImage(req, res);
+    if (upload.failed) return { failed: true, changed: false };
+    service.image = upload.uploaded.secure_url;
+    service.imagePublicId = upload.uploaded.public_id;
+    return { failed: false, changed: true };
+  }
+
+  if (removeImage) {
+    service.image = undefined;
+    service.imagePublicId = undefined;
+    return { failed: false, changed: true };
+  }
+
+  if (body.image !== undefined) {
+    service.image = text(body.image) || undefined;
+    return { failed: false, changed: true };
+  }
+
+  return { failed: false, changed: false };
+}
+
 export async function updateService(req, res) {
-  const { serviceId } = req.params;
-  if (!isValidObjectId(serviceId)) return invalidId(res);
+  const serviceId = readObjectId(req.params.serviceId);
+  if (!serviceId) return invalidId(res);
 
   const body = req.body || {};
   const message = validateServiceInput(body, { partial: true });
@@ -216,37 +336,16 @@ export async function updateService(req, res) {
     const service = await Service.findById(serviceId);
     if (!service) return serviceNotFound(res);
 
-    if (body.name !== undefined) service.name = text(body.name);
-    if (body.description !== undefined) service.description = text(body.description);
-    if (body.category !== undefined) service.category = text(body.category).toLowerCase();
-    if (body.price !== undefined) service.price = Number(body.price);
-    if (body.isActive !== undefined) service.isActive = toBoolean(body.isActive);
+    applyServiceFields(service, body);
 
     const previousPublicId = service.imagePublicId;
-    const removeImage = toBoolean(body.removeImage) === true;
-
-    if (req.file) {
-      let uploadedImage;
-      try {
-        uploadedImage = await uploadImageBuffer(req.file.buffer);
-      } catch (error) {
-        console.error(`Could not upload the service image: ${error.message}`);
-        return res.status(502).json({ message: "Could not upload the image to Cloudinary." });
-      }
-      service.image = uploadedImage.secure_url;
-      service.imagePublicId = uploadedImage.public_id;
-    } else if (removeImage) {
-      service.image = undefined;
-      service.imagePublicId = undefined;
-    } else if (body.image !== undefined) {
-      service.image = text(body.image) || undefined;
-    }
+    const change = await applyImageChange(service, req, body, res);
+    if (change.failed) return;
 
     await service.save();
 
     // Clean the old file only after the new one is saved.
-    const imageChanged = Boolean(req.file) || removeImage || body.image !== undefined;
-    if (imageChanged && previousPublicId && previousPublicId !== service.imagePublicId) {
+    if (change.changed && previousPublicId && previousPublicId !== service.imagePublicId) {
       await deleteImage(previousPublicId);
     }
 
@@ -260,8 +359,8 @@ export async function updateService(req, res) {
 }
 
 export async function deleteService(req, res) {
-  const { serviceId } = req.params;
-  if (!isValidObjectId(serviceId)) return invalidId(res);
+  const serviceId = readObjectId(req.params.serviceId);
+  if (!serviceId) return invalidId(res);
 
   try {
     const service = await Service.findById(serviceId);
@@ -275,7 +374,7 @@ export async function deleteService(req, res) {
 
     return res.json({
       message: "Service deleted.",
-      serviceId,
+      serviceId: String(serviceId),
       deletedReports: reports.deletedCount,
     });
   } catch {
@@ -284,8 +383,8 @@ export async function deleteService(req, res) {
 }
 
 export async function updateServiceStatus(req, res) {
-  const { serviceId } = req.params;
-  if (!isValidObjectId(serviceId)) return invalidId(res);
+  const serviceId = readObjectId(req.params.serviceId);
+  if (!serviceId) return invalidId(res);
 
   const body = req.body || {};
   const isActive = body.isActive === undefined ? undefined : toBoolean(body.isActive);
@@ -298,7 +397,11 @@ export async function updateServiceStatus(req, res) {
     if (!service) return serviceNotFound(res);
 
     // No body means "flip the current state".
-    service.isActive = isActive === undefined ? !service.isActive : isActive;
+    if (isActive === undefined) {
+      service.isActive = !service.isActive;
+    } else {
+      service.isActive = isActive;
+    }
     await service.save();
 
     return res.json({ service });

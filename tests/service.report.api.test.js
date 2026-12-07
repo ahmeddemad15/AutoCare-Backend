@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { after, before, test } from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
@@ -10,8 +11,17 @@ import { Service } from "../models/service/service.model.js";
 import { Report } from "../models/report/report.model.js";
 import { User } from "../models/user/user.model.js";
 
-const JWT_SECRET = "test-secret";
+// Generated per run: no credential is written into the source.
+const JWT_SECRET = crypto.randomUUID();
 process.env.JWT_SECRET = JWT_SECRET;
+const TEST_ACCOUNT_PASSWORD = crypto.randomUUID();
+
+const validService = {
+  name: "Oil and filter change",
+  description: "Full engine oil change with a new oil filter and a 20 point check.",
+  category: "Maintenance",
+  price: 450,
+};
 
 let mongo;
 let server;
@@ -28,27 +38,27 @@ function tokenFor(user) {
   });
 }
 
-before(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
-
+async function seedUsers() {
   const admin = await User.create({
     name: "Test Admin",
     email: "admin@example.com",
-    password: "password123",
+    password: TEST_ACCOUNT_PASSWORD,
     role: "admin",
   });
   const owner = await User.create({
     name: "Test Owner",
     email: "owner@example.com",
-    password: "password123",
+    password: TEST_ACCOUNT_PASSWORD,
     role: "owner",
   });
+
   adminId = admin._id.toString();
   ownerId = owner._id.toString();
   adminToken = tokenFor(admin);
   ownerToken = tokenFor(owner);
+}
 
+async function startTestServer() {
   const app = express();
   app.use(express.json());
   app.use("/api/services", serviceRoutes);
@@ -57,12 +67,25 @@ before(async () => {
   server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
+}
+
+before(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+  await seedUsers();
+  await startTestServer();
 });
 
 after(async () => {
   if (server) {
     await new Promise((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
     });
   }
   await mongoose.disconnect();
@@ -83,15 +106,17 @@ async function request(path, { method = "GET", body, token, form } = {}) {
   return { response, data: await response.json() };
 }
 
-const validService = {
-  name: "Oil and filter change",
-  description: "Full engine oil change with a new oil filter and a 20 point check.",
-  category: "Maintenance",
-  price: 450,
-};
+function imageForm(blob, filename) {
+  const form = new FormData();
+  form.append("name", "Wash");
+  form.append("description", "Exterior car wash with drying.");
+  form.append("category", "cleaning");
+  form.append("price", "100");
+  form.append("image", blob, filename);
+  return form;
+}
 
-test("service and report routes validate, persist and authorize", async () => {
-  // --- services: auth and validation ---
+async function checkCreateGuards() {
   const anonymousCreate = await request("/api/services", { method: "POST", body: validService });
   assert.equal(anonymousCreate.response.status, 401);
   assert.equal(anonymousCreate.data.message, "Authentication required.");
@@ -118,25 +143,31 @@ test("service and report routes validate, persist and authorize", async () => {
   });
   assert.equal(negativePrice.response.status, 400);
   assert.equal(negativePrice.data.message, "Price cannot be negative.");
+}
 
+async function createValidService() {
   const created = await request("/api/services", {
     method: "POST",
     body: validService,
     token: adminToken,
   });
   assert.equal(created.response.status, 201);
-  const serviceId = created.data.service._id;
-  assert.equal(created.data.service.name, validService.name);
-  assert.equal(created.data.service.category, "maintenance");
-  assert.equal(created.data.service.price, 450);
-  assert.equal(created.data.service.isActive, true);
-  assert.equal(created.data.service.imagePublicId, undefined);
 
-  const saved = await Service.findById(serviceId).lean();
+  const service = created.data.service;
+  assert.equal(service.name, validService.name);
+  assert.equal(service.category, "maintenance");
+  assert.equal(service.price, 450);
+  assert.equal(service.isActive, true);
+  assert.equal(service.imagePublicId, undefined);
+
+  const saved = await Service.findById(service._id).lean();
   assert.equal(saved.name, validService.name);
   assert.equal(saved.isActive, true);
 
-  // --- services: reads ---
+  return service._id;
+}
+
+async function checkReads(serviceId) {
   const active = await request("/api/services/active");
   assert.equal(active.response.status, 200);
   assert.equal(active.data.services.length, 1);
@@ -159,8 +190,9 @@ test("service and report routes validate, persist and authorize", async () => {
 
   const missing = await request(`/api/services/${new mongoose.Types.ObjectId()}`);
   assert.equal(missing.response.status, 404);
+}
 
-  // --- services: update and status ---
+async function checkUpdates(serviceId) {
   const updated = await request(`/api/services/${serviceId}`, {
     method: "PUT",
     body: { price: 500, description: "Oil change with filter, plus a free wash." },
@@ -205,51 +237,35 @@ test("service and report routes validate, persist and authorize", async () => {
     token: adminToken,
   });
   assert.equal(badStatus.response.status, 400);
+}
 
-  // --- uploads: multer guards ---
-  const wrongType = new FormData();
-  wrongType.append("name", "Wash");
-  wrongType.append("description", "Exterior car wash with drying.");
-  wrongType.append("category", "cleaning");
-  wrongType.append("price", "100");
-  wrongType.append("image", new Blob(["hello"], { type: "text/plain" }), "notes.txt");
-  const wrongTypeResponse = await request("/api/services", {
+async function checkUploadGuards() {
+  const wrongType = await request("/api/services", {
     method: "POST",
-    form: wrongType,
+    form: imageForm(new Blob(["hello"], { type: "text/plain" }), "notes.txt"),
     token: adminToken,
   });
-  assert.equal(wrongTypeResponse.response.status, 400);
-  assert.equal(wrongTypeResponse.data.message, "Only JPG, PNG or WebP images are allowed.");
+  assert.equal(wrongType.response.status, 400);
+  assert.equal(wrongType.data.message, "Only JPG, PNG or WebP images are allowed.");
 
-  const tooBig = new FormData();
-  tooBig.append("name", "Wash");
-  tooBig.append("description", "Exterior car wash with drying.");
-  tooBig.append("category", "cleaning");
-  tooBig.append("price", "100");
-  tooBig.append("image", new Blob([new Uint8Array(6 * 1024 * 1024)], { type: "image/png" }), "big.png");
-  const tooBigResponse = await request("/api/services", {
+  const tooBig = await request("/api/services", {
     method: "POST",
-    form: tooBig,
+    form: imageForm(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: "image/png" }), "big.png"),
     token: adminToken,
   });
-  assert.equal(tooBigResponse.response.status, 400);
-  assert.equal(tooBigResponse.data.message, "Image is too large. Maximum size is 5MB.");
+  assert.equal(tooBig.response.status, 400);
+  assert.equal(tooBig.data.message, "Image is too large. Maximum size is 5MB.");
 
-  const notConfigured = new FormData();
-  notConfigured.append("name", "Wash");
-  notConfigured.append("description", "Exterior car wash with drying.");
-  notConfigured.append("category", "cleaning");
-  notConfigured.append("price", "100");
-  notConfigured.append("image", new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), "small.png");
-  const notConfiguredResponse = await request("/api/services", {
+  const notConfigured = await request("/api/services", {
     method: "POST",
-    form: notConfigured,
+    form: imageForm(new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), "small.png"),
     token: adminToken,
   });
-  assert.equal(notConfiguredResponse.response.status, 503);
-  assert.equal(notConfiguredResponse.data.message, "Image upload is not configured.");
+  assert.equal(notConfigured.response.status, 503);
+  assert.equal(notConfigured.data.message, "Image upload is not configured.");
+}
 
-  // --- reports ---
+async function checkReportGuards(serviceId) {
   const shortReason = await request("/api/reports", {
     method: "POST",
     body: { service: serviceId, reason: "bad" },
@@ -269,19 +285,22 @@ test("service and report routes validate, persist and authorize", async () => {
     body: { service: serviceId, reason: "The price was not what was agreed." },
   });
   assert.equal(anonymousReport.response.status, 401);
+}
 
+async function createValidReport(serviceId) {
   const report = await request("/api/reports", {
     method: "POST",
     body: { service: serviceId, reason: "The price was not what was agreed." },
     token: ownerToken,
   });
   assert.equal(report.response.status, 201);
-  const reportId = report.data.report._id;
-  assert.equal(report.data.report.status, "open");
-  assert.equal(report.data.report.user._id, ownerId);
-  assert.equal(report.data.report.service._id, serviceId);
-  assert.equal(report.data.report.service.name, validService.name);
-  assert.equal(report.data.report.resolvedBy, null);
+
+  const created = report.data.report;
+  assert.equal(created.status, "open");
+  assert.equal(created.user._id, ownerId);
+  assert.equal(created.service._id, serviceId);
+  assert.equal(created.service.name, validService.name);
+  assert.equal(created.resolvedBy, null);
 
   const ownerReports = await request("/api/reports", { token: ownerToken });
   assert.equal(ownerReports.response.status, 403);
@@ -295,6 +314,10 @@ test("service and report routes validate, persist and authorize", async () => {
   assert.equal(badStatusFilter.response.status, 200);
   assert.equal(badStatusFilter.data.reports.length, 1);
 
+  return created._id;
+}
+
+async function checkResolveFlow(reportId) {
   const resolved = await request(`/api/reports/${reportId}/resolve`, {
     method: "PATCH",
     body: { resolutionNote: "The center refunded the difference." },
@@ -315,8 +338,9 @@ test("service and report routes validate, persist and authorize", async () => {
   const resolvedList = await request("/api/reports?status=resolved", { token: adminToken });
   assert.equal(resolvedList.data.reports.length, 1);
   assert.equal((await Report.findById(reportId).lean()).status, "resolved");
+}
 
-  // --- delete cascades to reports ---
+async function checkDeleteCascade(serviceId, reportId) {
   const deleted = await request(`/api/services/${serviceId}`, {
     method: "DELETE",
     token: adminToken,
@@ -325,4 +349,16 @@ test("service and report routes validate, persist and authorize", async () => {
   assert.equal(deleted.data.deletedReports, 1);
   assert.equal(await Service.findById(serviceId), null);
   assert.equal(await Report.findById(reportId), null);
+}
+
+test("service and report routes validate, persist and authorize", async () => {
+  await checkCreateGuards();
+  const serviceId = await createValidService();
+  await checkReads(serviceId);
+  await checkUpdates(serviceId);
+  await checkUploadGuards();
+  await checkReportGuards(serviceId);
+  const reportId = await createValidReport(serviceId);
+  await checkResolveFlow(reportId);
+  await checkDeleteCascade(serviceId, reportId);
 });

@@ -32,7 +32,7 @@ reportSchema.index({ status: 1, createdAt: -1 });
 reportSchema.index({ service: 1, status: 1 });
 
 reportSchema.set("toJSON", {
-  transform: (_doc, ret) => {
+  transform: (doc, ret) => {
     delete ret.__v;
     return ret;
   },
