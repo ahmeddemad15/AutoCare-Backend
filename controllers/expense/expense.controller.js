@@ -5,12 +5,15 @@ import {
 } from "../../models/expense/expense.model.js";
 import { Vehicle } from "../../models/vehicle/vehicle.model.js";
 
-function isValidObjectId(id) {
-  return typeof id === "string" && mongoose.Types.ObjectId.isValid(id);
+// Accepts only a plain 24-character hex string and returns an ObjectId (or null).
+// Objects like { "$ne": "" } sent by a client are rejected here (NoSQL injection).
+function toObjectId(value) {
+  if (typeof value !== "string" || !/^[a-f\d]{24}$/i.test(value)) return null;
+  return new mongoose.Types.ObjectId(value);
 }
 
-function getOwnerId(req) {
-  return req.user?._id || req.user?.id;
+function getOwnerObjectId(req) {
+  return toObjectId(String(req.user?._id || req.user?.id || ""));
 }
 
 function parseDate(value) {
@@ -33,23 +36,26 @@ function handleError(res, error, fallbackMessage) {
 
 // Builds the MongoDB filter from the query string: ?vehicleId=&category=&from=&to=
 // "owner" is always added, so a user can only ever see their own expenses.
-// aggregate() does not cast ids for us, so ids are converted to ObjectId here.
-function buildFilter(req) {
-  const filter = { owner: new mongoose.Types.ObjectId(getOwnerId(req)) };
+// Every value is wrapped in $eq, so it can never be read as a query operator.
+function buildFilter(req, ownerId) {
+  const filter = { owner: { $eq: ownerId } };
   const { vehicleId, category, from, to } = req.query;
 
   if (vehicleId !== undefined) {
-    if (!isValidObjectId(vehicleId)) return { error: "Invalid vehicle id." };
-    filter.vehicle = new mongoose.Types.ObjectId(vehicleId);
+    const vehicleObjectId = toObjectId(vehicleId);
+    if (!vehicleObjectId) return { error: "Invalid vehicle id." };
+    filter.vehicle = { $eq: vehicleObjectId };
   }
 
   if (category !== undefined) {
-    if (!EXPENSE_CATEGORIES.includes(category)) {
+    // The value comes from our own allowed list, never from the request itself
+    const safeCategory = EXPENSE_CATEGORIES.find((item) => item === category);
+    if (!safeCategory) {
       return {
         error: `Category must be one of: ${EXPENSE_CATEGORIES.join(", ")}.`,
       };
     }
-    filter.category = category;
+    filter.category = { $eq: safeCategory };
   }
 
   if (from !== undefined || to !== undefined) {
@@ -80,10 +86,15 @@ const TOTALS_STAGE = {
 
 export async function createExpense(req, res) {
   try {
-    const ownerId = getOwnerId(req);
+    const ownerId = getOwnerObjectId(req);
+    if (!ownerId) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
     const { vehicleId, category, amount, date, description } = req.body;
 
-    if (!isValidObjectId(vehicleId)) {
+    const vehicleObjectId = toObjectId(vehicleId);
+    if (!vehicleObjectId) {
       return res
         .status(400)
         .json({ message: "A valid vehicleId is required." });
@@ -94,8 +105,8 @@ export async function createExpense(req, res) {
     }
 
     const vehicle = await Vehicle.findOne({
-      _id: vehicleId,
-      owner: ownerId,
+      _id: { $eq: vehicleObjectId },
+      owner: { $eq: ownerId },
       isActive: true,
     });
     if (!vehicle) {
@@ -120,13 +131,18 @@ export async function createExpense(req, res) {
 // Query: vehicleId, category, from, to, page, limit
 export async function getMyExpenses(req, res) {
   try {
-    const { filter, error } = buildFilter(req);
+    const ownerId = getOwnerObjectId(req);
+    if (!ownerId) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    const { filter, error } = buildFilter(req, ownerId);
     if (error) return res.status(400).json({ message: error });
 
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(
       100,
-      Math.max(1, parseInt(req.query.limit, 10) || 50),
+      Math.max(1, Number.parseInt(req.query.limit, 10) || 50),
     );
 
     const [expenses, totals] = await Promise.all([
@@ -151,14 +167,19 @@ export async function getMyExpenses(req, res) {
 
 export async function getExpenseById(req, res) {
   try {
-    const { expenseId } = req.params;
-    if (!isValidObjectId(expenseId)) {
+    const ownerId = getOwnerObjectId(req);
+    if (!ownerId) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    const expenseObjectId = toObjectId(req.params.expenseId);
+    if (!expenseObjectId) {
       return res.status(400).json({ message: "Invalid expense id." });
     }
 
     const expense = await Expense.findOne({
-      _id: expenseId,
-      owner: getOwnerId(req),
+      _id: { $eq: expenseObjectId },
+      owner: { $eq: ownerId },
     });
     if (!expense) {
       return res.status(404).json({ message: "Expense not found." });
@@ -172,20 +193,27 @@ export async function getExpenseById(req, res) {
 // Works for removed cars too, because their expenses are never deleted
 export async function getExpensesByVehicle(req, res) {
   try {
-    const { vehicleId } = req.params;
-    if (!isValidObjectId(vehicleId)) {
+    const ownerId = getOwnerObjectId(req);
+    if (!ownerId) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    const vehicleObjectId = toObjectId(req.params.vehicleId);
+    if (!vehicleObjectId) {
       return res.status(400).json({ message: "Invalid vehicle id." });
     }
 
-    const ownerId = getOwnerId(req);
-    const vehicle = await Vehicle.findOne({ _id: vehicleId, owner: ownerId });
+    const vehicle = await Vehicle.findOne({
+      _id: { $eq: vehicleObjectId },
+      owner: { $eq: ownerId },
+    });
     if (!vehicle) {
       return res.status(404).json({ message: "Vehicle not found." });
     }
 
     const filter = {
-      owner: new mongoose.Types.ObjectId(ownerId),
-      vehicle: vehicle._id,
+      owner: { $eq: ownerId },
+      vehicle: { $eq: vehicle._id },
     };
     const [expenses, totals] = await Promise.all([
       Expense.find(filter).sort({ date: -1, createdAt: -1 }),
@@ -210,7 +238,12 @@ export async function getExpensesByVehicle(req, res) {
 // Query (all optional): vehicleId, category, from, to
 export async function getExpenseStatistics(req, res) {
   try {
-    const { filter, error } = buildFilter(req);
+    const ownerId = getOwnerObjectId(req);
+    if (!ownerId) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    const { filter, error } = buildFilter(req, ownerId);
     if (error) return res.status(400).json({ message: error });
 
     const [result] = await Expense.aggregate([
@@ -281,7 +314,12 @@ export async function getExpenseStatistics(req, res) {
 // Query (all optional): vehicleId, from, to
 export async function getExpenseCategoriesBreakdown(req, res) {
   try {
-    const { filter, error } = buildFilter(req);
+    const ownerId = getOwnerObjectId(req);
+    if (!ownerId) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    const { filter, error } = buildFilter(req, ownerId);
     if (error) return res.status(400).json({ message: error });
 
     const rows = await Expense.aggregate([
