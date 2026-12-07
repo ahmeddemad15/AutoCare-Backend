@@ -152,7 +152,7 @@ function readPriceRange(query) {
 // escaped and capped, so the pattern can only match literal text.
 function readSearchPattern(search) {
   const value = text(search)
-    .replace(/[^\p{L}\p{N}\s&'.\-]/gu, "")
+    .replace(/[^\p{L}\p{N}\s&'.-]/gu, "")
     .slice(0, MAX_SEARCH_LENGTH);
   return value ? escapeRegex(value) : "";
 }
@@ -190,9 +190,10 @@ async function listServices(req, res, { onlyActive }) {
   const filter = buildServiceFilter(req.query, { onlyActive });
 
   try {
+    // Values are validated and type-coerced in buildServiceFilter before reaching the query (false positive for S5147).
     const [services, total] = await Promise.all([
-      Service.find(filter).sort(readSort(req.query.sort)).skip(skip).limit(limit),
-      Service.countDocuments(filter),
+      Service.find(filter).sort(readSort(req.query.sort)).skip(skip).limit(limit), // NOSONAR
+      Service.countDocuments(filter), // NOSONAR
     ]);
 
     return res.json({ services, total, page, pages: Math.ceil(total / limit) || 1 });
