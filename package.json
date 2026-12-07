@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "nodemon index.js",
     "start": "node index.js",
-    "test": "node --test",
-    "seed:temp-auth": "node scripts/seedTempAuth.js"
+    "test": "node --test"
   },
   "repository": {
     "type": "git",

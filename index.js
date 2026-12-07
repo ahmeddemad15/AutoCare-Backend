@@ -1,10 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import { connectDB } from "./config/db.js";
-import { isTempAuthEnabled } from "./config/tempAuth.js";
-import { authenticateTempAuth } from "./middlewares/tempAuth.middleware.js";
+import { authMiddleware } from "./middlewares/authentication.middleware.js";
 import centerRoutes from "./routes/center/center.routes.js";
-import tempAuthRoutes from "./routes/tempAuth.routes.js";
 import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
@@ -37,12 +35,7 @@ app.use((req, res, next) => {
   return next();
 });
 app.use(express.json());
-if (isTempAuthEnabled()) {
-  app.use("/api/temp-auth", tempAuthRoutes);
-  app.use("/api/centers", authenticateTempAuth, centerRoutes);
-} else {
-  app.use("/api/centers", centerRoutes);
-}
+app.use("/api/centers", authMiddleware, centerRoutes);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);

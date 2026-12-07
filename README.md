@@ -18,6 +18,7 @@ Base path: `/api/centers`
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/register` | Register a service center |
+| GET | `/current` | Load the signed-in center account's service center |
 | GET | `/:centerId/dashboard` | Load center dashboard data |
 | GET | `/:centerId/profile` | Load center profile |
 | PUT/PATCH | `/:centerId/profile` | Update center profile |
@@ -39,21 +40,6 @@ npm test
 
 ## Team integration
 
-Authentication and authorization middleware must set `req.user`. The center
-middleware integration should set `req.user.centerId` for center accounts.
-
-## Temporary Vercel/Render testing
-
-For temporary center login only, deploy this service as a Render Web Service
-with build command `npm ci` and start command `npm start`. Set `DB` to a
-reachable MongoDB Atlas URI, `NODE_ENV=production`,
-`TEMP_AUTH_ENABLED=true`, and `FRONTEND_ORIGINS` to include
-`https://autocare-sandy-seven.vercel.app`. Configure the `TEMP_AUTH_*` and
-`TEMP_CENTER_*` values from `.env.example` as Render environment variables;
-never commit their values.
-
-Run `npm run seed:temp-auth` once against the same database to create the
-temporary test account and center. In Vercel, set `VITE_API_URL` to
-`https://<your-render-service>.onrender.com/api` and redeploy. Disable
-`TEMP_AUTH_ENABLED` and remove these temporary variables after Ahmed's real
-authentication is integrated.
+Requests under `/api/centers` require a valid bearer token. The authentication
+middleware sets `req.user`, and center accounts can load their associated center
+through `GET /api/centers/current`.
