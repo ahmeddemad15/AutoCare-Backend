@@ -6,6 +6,8 @@ import centerRoutes from "./routes/center/center.routes.js";
 import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
+import serviceRoutes from "./routes/service/service.routes.js";
+import reportRoutes from "./routes/report/report.routes.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -40,6 +42,8 @@ app.use("/api/centers", authMiddleware, centerRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/services", serviceRoutes);
+app.use("/api/reports", reportRoutes);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
