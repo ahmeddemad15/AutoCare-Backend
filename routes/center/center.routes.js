@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  getCurrentCenter,
   registerCenter,
   getCenterDashboard,
   getCenterProfile,
@@ -17,6 +18,7 @@ import { requireOwnedCenter } from "../../middlewares/centerAccess.middleware.js
 
 const router = Router();
 
+router.get("/current", getCurrentCenter);
 router.post("/register", registerCenter);
 
 router.use("/:centerId", requireOwnedCenter);

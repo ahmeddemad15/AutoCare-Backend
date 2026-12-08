@@ -18,6 +18,20 @@ function centerNotFound(res) {
   return res.status(404).json({ message: "Service center not found." });
 }
 
+export async function getCurrentCenter(req, res) {
+  if (req.user?.role !== "center") {
+    return res.status(403).json({ message: "A service center account is required." });
+  }
+
+  try {
+    const center = await ServiceCenter.findOne({ owner: req.user._id }).lean();
+    if (!center) return centerNotFound(res);
+    return res.json({ center });
+  } catch {
+    return res.status(500).json({ message: "Could not load the service center." });
+  }
+}
+
 export async function registerCenter(req, res) {
   try {
     const owner = getOwnerId(req);
