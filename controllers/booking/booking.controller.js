@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import "../../models/vehicle/vehicle.model.js";
 import { Booking } from "../../models/booking/booking.model.js";
 import { ServiceCenter } from "../../models/center/center.model.js";
 import { Branch } from "../../models/center/branch.model.js";
