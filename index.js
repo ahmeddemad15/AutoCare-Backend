@@ -41,6 +41,13 @@ app.use((req, res, next) => {
   return next();
 });
 app.use(express.json());
+app.get("/", (req, res) => {
+  return res.status(200).json({
+    status: 200,
+    message: "welcome to home !!",
+    data: null,
+  });
+});
 app.use("/api/centers", authMiddleware, centerRoutes);
 
 app.use("/api/auth", authRoutes);
