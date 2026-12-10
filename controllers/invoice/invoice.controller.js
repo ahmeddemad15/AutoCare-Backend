@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import { Invoice } from "../../models/invoice/invoice.model.js";
 import { Booking } from "../../models/booking/booking.model.js";
 import { ServiceCenter } from "../../models/center/center.model.js";
-import { Vehicle } from "../../models/vehicle/vehicle.model.js";
 
 function parseInvoicePayload({
   items,

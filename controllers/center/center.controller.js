@@ -4,7 +4,13 @@ import { Branch } from "../../models/center/branch.model.js";
 import { Service } from "../../models/service/service.model.js";
 
 function isValidObjectId(id) {
-  return mongoose.Types.ObjectId.isValid(id);
+  return typeof id === "string" && mongoose.Types.ObjectId.isValid(id);
+}
+
+function toObjectId(id) {
+  return id instanceof mongoose.Types.ObjectId
+    ? id
+    : new mongoose.Types.ObjectId(String(id));
 }
 
 function getCenterId(req) {
@@ -77,16 +83,17 @@ export async function registerCenter(req, res) {
 export async function getCenterDashboard(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId).lean();
+    const safeCenterId = toObjectId(centerId);
+    const center = await ServiceCenter.findById(safeCenterId).lean();
     if (!center) return centerNotFound(res);
 
     const [branchCount, activeBranchCount] = await Promise.all([
-      Branch.countDocuments({ center: centerId }),
-      Branch.countDocuments({ center: centerId, active: true }),
+      Branch.countDocuments({ center: safeCenterId }),
+      Branch.countDocuments({ center: safeCenterId, active: true }),
     ]);
 
     return res.json({
@@ -103,11 +110,11 @@ export async function getCenterDashboard(req, res) {
 export async function getCenterProfile(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId).lean();
+    const center = await ServiceCenter.findById(toObjectId(centerId)).lean();
     if (!center) return centerNotFound(res);
     return res.json({ center });
   } catch {
@@ -118,7 +125,13 @@ export async function getCenterProfile(req, res) {
 export async function getCenterSettings(req, res) {
   try {
     const centerId = getCenterId(req);
-    const center = await ServiceCenter.findById(centerId).select("settings");
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
+      return res.status(400).json({ message: "Invalid service center id." });
+    }
+
+    const center = await ServiceCenter.findById(toObjectId(centerId)).select(
+      "settings",
+    );
     if (!center) return centerNotFound(res);
     return res.json({ settings: center.settings });
   } catch {
@@ -129,11 +142,11 @@ export async function getCenterSettings(req, res) {
 export async function updateCenterProfile(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const allowed = [
+    const allowed = new Set([
       "name",
       "branchLabel",
       "email",
@@ -141,13 +154,13 @@ export async function updateCenterProfile(req, res) {
       "address",
       "description",
       "hours",
-    ];
+    ]);
     const changes = Object.fromEntries(
-      Object.entries(req.body).filter(([key]) => allowed.includes(key)),
+      Object.entries(req.body).filter(([key]) => allowed.has(key)),
     );
 
     const center = await ServiceCenter.findByIdAndUpdate(
-      centerId,
+      toObjectId(centerId),
       { $set: changes },
       { returnDocument: "after", runValidators: true },
     );
@@ -166,11 +179,11 @@ export async function updateCenterProfile(req, res) {
 export async function updateCenterSettings(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId);
+    const center = await ServiceCenter.findById(toObjectId(centerId));
     if (!center) return centerNotFound(res);
 
     const allowed = [
@@ -207,14 +220,15 @@ export async function updateCenterSettings(req, res) {
 export async function createBranch(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId).select("_id");
+    const safeCenterId = toObjectId(centerId);
+    const center = await ServiceCenter.findById(safeCenterId).select("_id");
     if (!center) return centerNotFound(res);
 
-    const branch = await Branch.create({ ...req.body, center: centerId });
+    const branch = await Branch.create({ ...req.body, center: safeCenterId });
     return res.status(201).json({ branch });
   } catch (error) {
     if (error?.name === "ValidationError") {
@@ -227,11 +241,11 @@ export async function createBranch(req, res) {
 export async function getCenterBranches(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!mongoose.Types.ObjectId.isValid(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const branches = await Branch.find({ center: centerId }).sort({
+    const branches = await Branch.find({ center: toObjectId(centerId) }).sort({
       createdAt: 1,
     });
     return res.json({ branches });
@@ -244,11 +258,17 @@ export async function getBranchById(req, res) {
   try {
     const centerId = getCenterId(req);
     const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(centerId) ||
+      !isValidObjectId(branchId)
+    ) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
-    const branch = await Branch.findOne({ _id: branchId, center: centerId });
+    const branch = await Branch.findOne({
+      _id: toObjectId(branchId),
+      center: toObjectId(centerId),
+    });
     if (!branch) {
       return res.status(404).json({ message: "Branch not found." });
     }
@@ -262,11 +282,14 @@ export async function updateBranch(req, res) {
   try {
     const centerId = getCenterId(req);
     const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(centerId) ||
+      !isValidObjectId(branchId)
+    ) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
-    const allowed = [
+    const allowed = new Set([
       "name",
       "address",
       "manager",
@@ -277,13 +300,13 @@ export async function updateBranch(req, res) {
       "close",
       "days",
       "active",
-    ];
+    ]);
     const changes = Object.fromEntries(
-      Object.entries(req.body).filter(([key]) => allowed.includes(key)),
+      Object.entries(req.body).filter(([key]) => allowed.has(key)),
     );
 
     const branch = await Branch.findOneAndUpdate(
-      { _id: branchId, center: centerId },
+      { _id: toObjectId(branchId), center: toObjectId(centerId) },
       { $set: changes },
       { returnDocument: "after", runValidators: true },
     );
@@ -303,13 +326,16 @@ export async function deleteBranch(req, res) {
   try {
     const centerId = getCenterId(req);
     const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(centerId) ||
+      !isValidObjectId(branchId)
+    ) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
     const branch = await Branch.findOneAndDelete({
-      _id: branchId,
-      center: centerId,
+      _id: toObjectId(branchId),
+      center: toObjectId(centerId),
     });
     if (!branch) {
       return res.status(404).json({ message: "Branch not found." });
@@ -324,7 +350,10 @@ export async function updateBranchStatus(req, res) {
   try {
     const centerId = getCenterId(req);
     const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    if (
+      !mongoose.Types.ObjectId.isValid(centerId) ||
+      !isValidObjectId(branchId)
+    ) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
     if (typeof req.body.active !== "boolean") {
@@ -332,7 +361,7 @@ export async function updateBranchStatus(req, res) {
     }
 
     const branch = await Branch.findOneAndUpdate(
-      { _id: branchId, center: centerId },
+      { _id: toObjectId(branchId), center: toObjectId(centerId) },
       { $set: { active: req.body.active } },
       { returnDocument: "after", runValidators: true },
     );
@@ -344,6 +373,7 @@ export async function updateBranchStatus(req, res) {
     return res.status(500).json({ message: "Could not update branch status." });
   }
 }
+
 // @desc    Browse/search all approved service centers
 // @route   GET /api/centers
 export async function getAllCenters(req, res) {
@@ -370,7 +400,7 @@ export async function getAllCenters(req, res) {
       const escapedSearch = String(req.query.search)
         .trim()
         .slice(0, 100)
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        .replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
       const regex = new RegExp(escapedSearch, "i");
       filter.$or = [
         { name: regex },
@@ -401,11 +431,11 @@ export async function getAllCenters(req, res) {
 export async function getCenterById(req, res) {
   try {
     const { centerId } = req.params;
-    if (typeof centerId !== "string" || !isValidObjectId(centerId)) {
+    if (!isValidObjectId(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const safeCenterId = new mongoose.Types.ObjectId(String(centerId));
+    const safeCenterId = toObjectId(centerId);
     const center = await ServiceCenter.findById(safeCenterId)
       .select("-settings")
       .lean();
@@ -432,11 +462,11 @@ export async function getCenterById(req, res) {
 export async function getCenterServices(req, res) {
   try {
     const { centerId } = req.params;
-    if (typeof centerId !== "string" || !isValidObjectId(centerId)) {
+    if (!isValidObjectId(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const safeCenterId = new mongoose.Types.ObjectId(String(centerId));
+    const safeCenterId = toObjectId(centerId);
     const center = await ServiceCenter.findById(safeCenterId)
       .select("_id name")
       .lean();

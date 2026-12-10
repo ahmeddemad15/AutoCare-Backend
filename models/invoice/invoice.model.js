@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 
 const invoiceItemSchema = new mongoose.Schema(
