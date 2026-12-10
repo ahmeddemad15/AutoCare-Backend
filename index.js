@@ -8,8 +8,13 @@ import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
 import serviceRoutes from "./routes/service/service.routes.js";
 import reportRoutes from "./routes/report/report.routes.js";
+<<<<<<< HEAD
 import reminderRoutes from "./routes/reminder/reminder.routes.js";
 import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
+=======
+import bookingRoutes from "./routes/booking/booking.routes.js";
+import invoiceRoutes from "./routes/invoice/invoice.routes.js";
+>>>>>>> b6b22b445e4fb15590a662e014a7d43904ba2a0f
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -55,8 +60,14 @@ app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/reports", reportRoutes);
+<<<<<<< HEAD
 app.use("/api/reminders", reminderRoutes);
 app.use("/api/vehicles", vehicleRoutes);
+=======
+app.use("/api/bookings", authMiddleware, bookingRoutes);
+app.use("/api/invoices", authMiddleware, invoiceRoutes);
+
+>>>>>>> b6b22b445e4fb15590a662e014a7d43904ba2a0f
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
