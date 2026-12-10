@@ -34,7 +34,7 @@ const maintenanceReminderSchema = new mongoose.Schema(
     },
     completedAt: { type: Date, default: null },
   },
-  { timestamps: true },
+  { timestamps: true, versionKey: false },
 );
 
 export const MaintenanceReminder =
