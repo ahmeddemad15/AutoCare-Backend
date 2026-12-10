@@ -1,5 +1,5 @@
+import crypto from "crypto";
 import mongoose from "mongoose";
-import { Vehicle } from "../../models/vehicle/vehicle.model.js";
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -11,24 +11,24 @@ const bookingSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "User ID is required"],
+      required: true,
       index: true,
     },
     center: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "ServiceCenter",
-      required: [true, "Service center ID is required"],
+      required: true,
       index: true,
     },
     branch: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Branch",
-      required: [true, "Branch ID is required"],
+      required: true,
     },
     vehicle: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Vehicle",
-      required: [true, "Vehicle ID is required"],
+      required: true,
     },
     services: [
       {
@@ -39,42 +39,41 @@ const bookingSchema = new mongoose.Schema(
     ],
     appointmentDate: {
       type: Date,
-      required: [true, "Appointment date is required"],
+      required: true,
     },
     timeSlot: {
       type: String,
-      required: [true, "Time slot is required"],
+      required: true,
       trim: true,
     },
     contactPhone: {
       type: String,
-      required: [true, "Contact mobile number is required"],
+      required: true,
       trim: true,
     },
     problemDescription: {
       type: String,
       trim: true,
-      maxlength: [200, "Problem description cannot exceed 200 characters"],
       default: "",
     },
     estimatedTotal: {
       type: Number,
-      required: [true, "Estimated total is required"],
-      min: [0, "Estimated total cannot be negative"],
+      required: true,
+      min: 0,
     },
     finalAmountPaid: {
       type: Number,
-      min: [1, "Final amount paid must be at least 1 EGP"],
+      min: 0,
       default: null,
     },
     odometerAfterService: {
       type: Number,
-      min: [0, "Odometer cannot be negative"],
+      min: 0,
       default: null,
     },
     status: {
       type: String,
-      enum: ["pending", "confirmed", "completed", "rejected", "cancelled"],
+      enum: ["pending", "confirmed", "completed", "cancelled", "rejected"],
       default: "pending",
       index: true,
     },
@@ -104,24 +103,11 @@ const bookingSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-bookingSchema.pre("save", async function () {
+bookingSchema.pre("save", function generateReferenceNumber() {
   if (!this.referenceNumber) {
-    let isUnique = false;
-    while (!isUnique) {
-      const randomNum = Math.floor(1000 + Math.random() * 9000);
-      const candidate = `#AC-${randomNum}`;
-      const existing = await mongoose.models.Booking.findOne({
-        referenceNumber: candidate,
-      });
-      if (!existing) {
-        this.referenceNumber = candidate;
-        isUnique = true;
-      }
-    }
+    this.referenceNumber = `#AC-${crypto.randomInt(1000, 10000)}`;
   }
 });
 
 export const Booking =
   mongoose.models.Booking || mongoose.model("Booking", bookingSchema);
-
-export default Booking;

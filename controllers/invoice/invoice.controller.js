@@ -2,6 +2,52 @@ import mongoose from "mongoose";
 import { Invoice } from "../../models/invoice/invoice.model.js";
 import { Booking } from "../../models/booking/booking.model.js";
 import { ServiceCenter } from "../../models/center/center.model.js";
+import { Vehicle } from "../../models/vehicle/vehicle.model.js";
+
+function parseInvoicePayload({
+  items,
+  tax = 0,
+  discount = 0,
+  paymentStatus = "paid",
+  paymentMethod = "cash",
+  notes = "",
+}) {
+  const sanitizedItems = items.map((item) => ({
+    ...(typeof item.service === "string" &&
+    mongoose.Types.ObjectId.isValid(item.service)
+      ? { service: new mongoose.Types.ObjectId(String(item.service)) }
+      : {}),
+    name: String(item.name || "").trim(),
+    price: Number(item.price || 0),
+  }));
+
+  const subtotal = sanitizedItems.reduce((sum, item) => sum + item.price, 0);
+  const totalAmount = Math.max(0, subtotal + Number(tax) - Number(discount));
+
+  const allowedStatuses = new Set(["unpaid", "paid", "refunded"]);
+  const allowedMethods = new Set(["cash", "card", "wallet", "other"]);
+
+  const safePaymentStatus =
+    typeof paymentStatus === "string" &&
+    allowedStatuses.has(paymentStatus.trim())
+      ? paymentStatus.trim()
+      : "paid";
+
+  const safePaymentMethod =
+    typeof paymentMethod === "string" &&
+    allowedMethods.has(paymentMethod.trim())
+      ? paymentMethod.trim()
+      : "cash";
+
+  return {
+    sanitizedItems,
+    subtotal,
+    totalAmount,
+    safePaymentStatus,
+    safePaymentMethod,
+    safeNotes: typeof notes === "string" ? notes.trim() : "",
+  };
+}
 
 // @desc    Generate an invoice for a completed/confirmed booking
 // @route   POST /api/invoices
@@ -17,9 +63,6 @@ export async function createInvoice(req, res) {
       items,
       tax = 0,
       discount = 0,
-      paymentStatus = "paid",
-      paymentMethod = "cash",
-      notes = "",
       odometerAfterService,
     } = req.body;
 
@@ -44,7 +87,6 @@ export async function createInvoice(req, res) {
       return res.status(404).json({ message: "Booking not found." });
     }
 
-    // Verify the caller owns the service center for this booking (or is admin)
     const center = await ServiceCenter.findById(booking.center);
     const isCenterOwner = center?.owner.toString() === userId.toString();
     const isAdmin = req.user?.role === "admin";
@@ -64,40 +106,20 @@ export async function createInvoice(req, res) {
       });
     }
 
-    const sanitizedItems = items.map((item) => ({
-      ...(typeof item.service === "string" &&
-      mongoose.Types.ObjectId.isValid(item.service)
-        ? { service: new mongoose.Types.ObjectId(String(item.service)) }
-        : {}),
-      name: String(item.name || "").trim(),
-      price: Number(item.price || 0),
-    }));
-
-    const subtotal = sanitizedItems.reduce((sum, item) => sum + item.price, 0);
-    const totalAmount = Math.max(0, subtotal + Number(tax) - Number(discount));
+    const {
+      sanitizedItems,
+      subtotal,
+      totalAmount,
+      safePaymentStatus,
+      safePaymentMethod,
+      safeNotes,
+    } = parseInvoicePayload(req.body);
 
     if (totalAmount < 1) {
       return res.status(400).json({
         message: "Total invoice amount must be at least 1 EGP.",
       });
     }
-
-    const allowedPaymentStatuses = new Set(["unpaid", "paid", "refunded"]);
-    const allowedPaymentMethods = new Set(["cash", "card", "wallet", "other"]);
-
-    const safePaymentStatus =
-      typeof paymentStatus === "string" &&
-      allowedPaymentStatuses.has(paymentStatus.trim())
-        ? paymentStatus.trim()
-        : "paid";
-
-    const safePaymentMethod =
-      typeof paymentMethod === "string" &&
-      allowedPaymentMethods.has(paymentMethod.trim())
-        ? paymentMethod.trim()
-        : "cash";
-
-    const safeNotes = typeof notes === "string" ? notes.trim() : "";
 
     const invoice = await Invoice.create({
       booking: booking._id,
@@ -114,7 +136,6 @@ export async function createInvoice(req, res) {
       notes: safeNotes,
     });
 
-    // Update booking status & final amount
     booking.status = "completed";
     booking.finalAmountPaid = totalAmount;
     booking.completedAt = new Date();

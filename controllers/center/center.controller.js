@@ -344,17 +344,34 @@ export async function updateBranchStatus(req, res) {
     return res.status(500).json({ message: "Could not update branch status." });
   }
 }
+// @desc    Browse/search all approved service centers
+// @route   GET /api/centers
 export async function getAllCenters(req, res) {
   try {
-    const { search, status = "approved" } = req.query;
+    const rawStatus =
+      typeof req.query.status === "string"
+        ? String(req.query.status).trim()
+        : "approved";
+    const allowedStatuses = new Set([
+      "pending",
+      "approved",
+      "rejected",
+      "suspended",
+    ]);
     const filter = {};
 
-    if (status && status !== "all") {
-      filter.status = status;
+    if (allowedStatuses.has(rawStatus)) {
+      filter.status = rawStatus;
+    } else if (rawStatus !== "all") {
+      filter.status = "approved";
     }
 
-    if (search && search.trim()) {
-      const regex = new RegExp(search.trim(), "i");
+    if (typeof req.query.search === "string" && req.query.search.trim()) {
+      const escapedSearch = String(req.query.search)
+        .trim()
+        .slice(0, 100)
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escapedSearch, "i");
       filter.$or = [
         { name: regex },
         { address: regex },
@@ -384,16 +401,17 @@ export async function getAllCenters(req, res) {
 export async function getCenterById(req, res) {
   try {
     const { centerId } = req.params;
-    if (!isValidObjectId(centerId)) {
+    if (typeof centerId !== "string" || !isValidObjectId(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId)
+    const safeCenterId = new mongoose.Types.ObjectId(String(centerId));
+    const center = await ServiceCenter.findById(safeCenterId)
       .select("-settings")
       .lean();
     if (!center) return centerNotFound(res);
 
-    const branches = await Branch.find({ center: centerId, active: true })
+    const branches = await Branch.find({ center: safeCenterId, active: true })
       .sort({ createdAt: 1 })
       .lean();
 
@@ -414,16 +432,17 @@ export async function getCenterById(req, res) {
 export async function getCenterServices(req, res) {
   try {
     const { centerId } = req.params;
-    if (!isValidObjectId(centerId)) {
+    if (typeof centerId !== "string" || !isValidObjectId(centerId)) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId)
+    const safeCenterId = new mongoose.Types.ObjectId(String(centerId));
+    const center = await ServiceCenter.findById(safeCenterId)
       .select("_id name")
       .lean();
     if (!center) return centerNotFound(res);
 
-    const services = await Service.find({ center: centerId })
+    const services = await Service.find({ center: safeCenterId })
       .sort({ createdAt: -1 })
       .lean();
 
