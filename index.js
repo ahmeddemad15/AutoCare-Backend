@@ -8,12 +8,16 @@ import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
 import serviceRoutes from "./routes/service/service.routes.js";
 import reportRoutes from "./routes/report/report.routes.js";
+import reminderRoutes from "./routes/reminder/reminder.routes.js";
+import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
-  (process.env.FRONTEND_ORIGINS ||
-    "https://autocare-sandy-seven.vercel.app,http://localhost:5173,http://127.0.0.1:5173")
+  (
+    process.env.FRONTEND_ORIGINS ||
+    "https://autocare-sandy-seven.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
+  )
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
@@ -28,11 +32,11 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization",
+    "Access-Control-Allow-Methods",
+    "GET,POST,PUT,PATCH,DELETE,OPTIONS",
   );
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   return next();
 });
@@ -44,7 +48,8 @@ app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/reports", reportRoutes);
-
+app.use("/api/reminders", reminderRoutes);
+app.use("/api/vehicles", vehicleRoutes);
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
