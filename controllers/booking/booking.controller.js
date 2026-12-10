@@ -5,6 +5,7 @@ import { Branch } from "../../models/center/branch.model.js";
 
 // @desc    Create a new service booking
 // @route   POST /api/bookings
+//Create booking controller
 export async function createBooking(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
@@ -42,40 +43,53 @@ export async function createBooking(req, res) {
     }
 
     const idsToCheck = [center, branch, vehicle, ...services];
-    if (idsToCheck.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+    if (
+      idsToCheck.some(
+        (id) => typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id),
+      )
+    ) {
       return res
         .status(400)
         .json({ message: "One or more provided IDs are invalid." });
     }
 
-    const parsedDate = new Date(appointmentDate);
+    const safeCenterId = new mongoose.Types.ObjectId(String(center));
+    const safeBranchId = new mongoose.Types.ObjectId(String(branch));
+    const safeVehicleId = new mongoose.Types.ObjectId(String(vehicle));
+    const safeServiceIds = services.map(
+      (id) => new mongoose.Types.ObjectId(String(id)),
+    );
+    const safeTimeSlot = String(timeSlot).trim();
+    const safeContactPhone = String(contactPhone).trim();
+    const safeProblemDescription =
+      typeof problemDescription === "string" ? problemDescription.trim() : "";
+
+    const parsedDate = new Date(String(appointmentDate));
     if (Number.isNaN(parsedDate.getTime())) {
       return res.status(400).json({ message: "Invalid appointment date." });
     }
 
     // Verify center & branch exist and are active
     const [centerDoc, branchDoc] = await Promise.all([
-      ServiceCenter.findById(center),
-      Branch.findOne({ _id: branch, center }),
+      ServiceCenter.findById(safeCenterId),
+      Branch.findOne({ _id: safeBranchId, center: safeCenterId }),
     ]);
 
     if (!centerDoc) {
       return res.status(404).json({ message: "Service center not found." });
     }
-    if (!branchDoc || !branchDoc.active) {
+    if (!branchDoc?.active) {
       return res
         .status(400)
         .json({ message: "Selected branch is unavailable or inactive." });
     }
-
-    // Check daily branch booking capacity (branch.limit)
     const startOfDay = new Date(parsedDate);
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(parsedDate);
     endOfDay.setHours(23, 59, 59, 999);
 
     const dailyCount = await Booking.countDocuments({
-      branch,
+      branch: safeBranchId,
       appointmentDate: { $gte: startOfDay, $lte: endOfDay },
       status: { $in: ["pending", "confirmed"] },
     });
@@ -86,13 +100,11 @@ export async function createBooking(req, res) {
           "This branch has reached its daily booking limit for the selected date.",
       });
     }
-
-    // Prevent double-booking the same vehicle at the exact same date & time slot
     const existingConflict = await Booking.findOne({
       user: userId,
-      vehicle,
+      vehicle: safeVehicleId,
       appointmentDate: { $gte: startOfDay, $lte: endOfDay },
-      timeSlot: timeSlot.trim(),
+      timeSlot: safeTimeSlot,
       status: { $in: ["pending", "confirmed"] },
     });
 
@@ -110,15 +122,15 @@ export async function createBooking(req, res) {
 
     const booking = await Booking.create({
       user: userId,
-      center,
-      branch,
-      vehicle,
-      services,
+      center: safeCenterId,
+      branch: safeBranchId,
+      vehicle: safeVehicleId,
+      services: safeServiceIds,
       appointmentDate: parsedDate,
-      timeSlot: timeSlot.trim(),
-      contactPhone: contactPhone.trim(),
-      problemDescription: problemDescription?.trim() || "",
-      estimatedTotal,
+      timeSlot: safeTimeSlot,
+      contactPhone: safeContactPhone,
+      problemDescription: safeProblemDescription,
+      estimatedTotal: Number(estimatedTotal),
       status: initialStatus,
     });
 
@@ -145,7 +157,7 @@ export async function createBooking(req, res) {
 
 // @desc    Get all bookings for the logged-in user
 // @route   GET /api/bookings/my
-//Get my booking controller
+//get my bookings controller
 export async function getMyBookings(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
@@ -160,6 +172,13 @@ export async function getMyBookings(req, res) {
       sort = "newest",
       includeDismissed,
     } = req.query;
+    const allowedStatuses = new Set([
+      "pending",
+      "confirmed",
+      "completed",
+      "cancelled",
+      "rejected",
+    ]);
 
     const filter = { user: userId };
 
@@ -167,12 +186,18 @@ export async function getMyBookings(req, res) {
       filter.isDismissed = false;
     }
 
-    if (status && status !== "all") {
-      filter.status = status.toLowerCase();
+    if (typeof status === "string") {
+      const normalizedStatus = String(status).trim().toLowerCase();
+      if (allowedStatuses.has(normalizedStatus)) {
+        filter.status = normalizedStatus;
+      }
     }
 
-    if (vehicle && mongoose.Types.ObjectId.isValid(vehicle)) {
-      filter.vehicle = vehicle;
+    if (
+      typeof vehicle === "string" &&
+      mongoose.Types.ObjectId.isValid(vehicle)
+    ) {
+      filter.vehicle = new mongoose.Types.ObjectId(String(vehicle));
     }
 
     const sortOption =
@@ -185,7 +210,7 @@ export async function getMyBookings(req, res) {
       .populate("services")
       .sort(sortOption);
 
-    if (search && search.trim()) {
+    if (typeof search === "string" && search.trim()) {
       const q = search.trim().toLowerCase();
       bookings = bookings.filter((b) => {
         const refMatch = b.referenceNumber?.toLowerCase().includes(q);
@@ -211,17 +236,22 @@ export async function getMyBookings(req, res) {
 
 // @desc    Get a single booking by ID
 // @route   GET /api/bookings/:bookingId
-//Get booking ID controller
+//get booking using id controller
 export async function getBookingById(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
     const { bookingId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+    if (
+      typeof bookingId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(bookingId)
+    ) {
       return res.status(400).json({ message: "Invalid booking ID." });
     }
 
-    const booking = await Booking.findById(bookingId)
+    const safeBookingId = new mongoose.Types.ObjectId(String(bookingId));
+
+    const booking = await Booking.findById(safeBookingId)
       .populate("user", "name email")
       .populate("center")
       .populate("branch")
@@ -249,18 +279,21 @@ export async function getBookingById(req, res) {
 
 // @desc    Cancel an existing pending or confirmed booking
 // @route   PATCH /api/bookings/:bookingId/cancel
-//Cancel booking controller
 export async function cancelBooking(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
     const { bookingId } = req.params;
     const { cancellationReason } = req.body || {};
 
-    if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+    if (
+      typeof bookingId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(bookingId)
+    ) {
       return res.status(400).json({ message: "Invalid booking ID." });
     }
 
-    const booking = await Booking.findById(bookingId).populate("center");
+    const safeBookingId = new mongoose.Types.ObjectId(String(bookingId));
+    const booking = await Booking.findById(safeBookingId).populate("center");
 
     if (!booking) {
       return res.status(404).json({ message: "Booking not found." });
@@ -285,7 +318,7 @@ export async function cancelBooking(req, res) {
     }
 
     booking.status = "cancelled";
-    if (cancellationReason?.trim()) {
+    if (typeof cancellationReason === "string" && cancellationReason.trim()) {
       booking.cancellationReason = cancellationReason.trim();
     }
 

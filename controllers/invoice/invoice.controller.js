@@ -5,7 +5,6 @@ import { ServiceCenter } from "../../models/center/center.model.js";
 
 // @desc    Generate an invoice for a completed/confirmed booking
 // @route   POST /api/invoices
-//create invoice controller
 export async function createInvoice(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
@@ -24,7 +23,10 @@ export async function createInvoice(req, res) {
       odometerAfterService,
     } = req.body;
 
-    if (!bookingId || !mongoose.Types.ObjectId.isValid(bookingId)) {
+    if (
+      typeof bookingId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(bookingId)
+    ) {
       return res
         .status(400)
         .json({ message: "A valid bookingId is required." });
@@ -36,15 +38,15 @@ export async function createInvoice(req, res) {
       });
     }
 
-    const booking = await Booking.findById(bookingId);
+    const safeBookingId = new mongoose.Types.ObjectId(String(bookingId));
+    const booking = await Booking.findById(safeBookingId);
     if (!booking) {
       return res.status(404).json({ message: "Booking not found." });
     }
 
     // Verify the caller owns the service center for this booking (or is admin)
     const center = await ServiceCenter.findById(booking.center);
-    const isCenterOwner =
-      center && center.owner.toString() === userId.toString();
+    const isCenterOwner = center?.owner.toString() === userId.toString();
     const isAdmin = req.user?.role === "admin";
 
     if (!isCenterOwner && !isAdmin) {
@@ -62,10 +64,16 @@ export async function createInvoice(req, res) {
       });
     }
 
-    const subtotal = items.reduce(
-      (sum, item) => sum + Number(item.price || 0),
-      0,
-    );
+    const sanitizedItems = items.map((item) => ({
+      ...(typeof item.service === "string" &&
+      mongoose.Types.ObjectId.isValid(item.service)
+        ? { service: new mongoose.Types.ObjectId(String(item.service)) }
+        : {}),
+      name: String(item.name || "").trim(),
+      price: Number(item.price || 0),
+    }));
+
+    const subtotal = sanitizedItems.reduce((sum, item) => sum + item.price, 0);
     const totalAmount = Math.max(0, subtotal + Number(tax) - Number(discount));
 
     if (totalAmount < 1) {
@@ -74,19 +82,36 @@ export async function createInvoice(req, res) {
       });
     }
 
+    const allowedPaymentStatuses = new Set(["unpaid", "paid", "refunded"]);
+    const allowedPaymentMethods = new Set(["cash", "card", "wallet", "other"]);
+
+    const safePaymentStatus =
+      typeof paymentStatus === "string" &&
+      allowedPaymentStatuses.has(paymentStatus.trim())
+        ? paymentStatus.trim()
+        : "paid";
+
+    const safePaymentMethod =
+      typeof paymentMethod === "string" &&
+      allowedPaymentMethods.has(paymentMethod.trim())
+        ? paymentMethod.trim()
+        : "cash";
+
+    const safeNotes = typeof notes === "string" ? notes.trim() : "";
+
     const invoice = await Invoice.create({
       booking: booking._id,
       user: booking.user,
       center: booking.center,
       vehicle: booking.vehicle,
-      items,
+      items: sanitizedItems,
       subtotal,
       tax: Number(tax),
       discount: Number(discount),
       totalAmount,
-      paymentStatus,
-      paymentMethod,
-      notes: notes.trim(),
+      paymentStatus: safePaymentStatus,
+      paymentMethod: safePaymentMethod,
+      notes: safeNotes,
     });
 
     // Update booking status & final amount
@@ -121,18 +146,21 @@ export async function createInvoice(req, res) {
 
 // @desc    Get invoice by booking ID
 // @route   GET /api/invoices/booking/:bookingId
-//Get invoice by booking controller
-
 export async function getInvoiceByBooking(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
     const { bookingId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+    if (
+      typeof bookingId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(bookingId)
+    ) {
       return res.status(400).json({ message: "Invalid booking ID." });
     }
 
-    const invoice = await Invoice.findOne({ booking: bookingId })
+    const safeBookingId = new mongoose.Types.ObjectId(String(bookingId));
+
+    const invoice = await Invoice.findOne({ booking: safeBookingId })
       .populate("booking")
       .populate("user", "name email phone")
       .populate("center", "name address phone")
@@ -148,8 +176,7 @@ export async function getInvoiceByBooking(req, res) {
       invoice.center._id || invoice.center,
     );
     const isCustomer = invoice.user._id.toString() === userId.toString();
-    const isCenterOwner =
-      center && center.owner.toString() === userId.toString();
+    const isCenterOwner = center?.owner.toString() === userId.toString();
     const isAdmin = req.user?.role === "admin";
 
     if (!isCustomer && !isCenterOwner && !isAdmin) {
@@ -169,17 +196,21 @@ export async function getInvoiceByBooking(req, res) {
 
 // @desc    Get all invoices for a specific service center
 // @route   GET /api/invoices/center/:centerId
-//Generate the center invoices controller
 export async function getCenterInvoices(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
     const { centerId } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(centerId)) {
+    if (
+      typeof centerId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(centerId)
+    ) {
       return res.status(400).json({ message: "Invalid service center ID." });
     }
 
-    const center = await ServiceCenter.findById(centerId);
+    const safeCenterId = new mongoose.Types.ObjectId(String(centerId));
+
+    const center = await ServiceCenter.findById(safeCenterId);
     if (!center) {
       return res.status(404).json({ message: "Service center not found." });
     }
@@ -194,7 +225,7 @@ export async function getCenterInvoices(req, res) {
       });
     }
 
-    const invoices = await Invoice.find({ center: centerId })
+    const invoices = await Invoice.find({ center: safeCenterId })
       .populate("booking", "referenceNumber appointmentDate timeSlot status")
       .populate("user", "name email phone")
       .populate("vehicle")
