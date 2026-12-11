@@ -4,6 +4,7 @@ import {
   getAllCenters,
   getAllUsers,
   getPendingCenterApplications,
+  getPlatformStats,
   rejectCenterApplication,
   updateUserStatus,
 } from "../../controllers/admin/admin.controller.js";
@@ -14,6 +15,7 @@ const router = Router();
 
 router.use(authMiddleware, authorizeMiddleware("admin"));
 
+router.get("/stats", getPlatformStats);
 router.get("/users", getAllUsers);
 router.patch("/users/:userId/status", updateUserStatus);
 router.get("/centers", getAllCenters);
