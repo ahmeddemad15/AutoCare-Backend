@@ -53,9 +53,7 @@ function pickFields(source, allowed) {
 }
 
 function getCenterId(req) {
-  return toObjectId(
-    req.center?._id || req.user?.centerId || req.centerId || req.params.centerId,
-  );
+  return toObjectId(req.center?._id);
 }
 
 function getOwnerId(req) {
@@ -77,7 +75,9 @@ export async function getCurrentCenter(req, res) {
       return res.status(401).json({ message: "Authentication required." });
     }
 
-    const center = await ServiceCenter.findOne({ owner }).lean();
+    const center = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ owner }),
+    ).lean();
     if (!center) return centerNotFound(res);
     return res.json({ center });
   } catch {
@@ -95,7 +95,9 @@ export async function registerCenter(req, res) {
       return res.status(400).json({ message: "A valid request body is required." });
     }
 
-    const existing = await ServiceCenter.findOne({ owner });
+    const existing = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ owner }),
+    );
     if (existing) {
       return res.status(409).json({ message: "A center is already registered for this user." });
     }
@@ -124,12 +126,16 @@ export async function getCenterDashboard(req, res) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId).lean();
+    const center = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ _id: centerId }),
+    ).lean();
     if (!center) return centerNotFound(res);
 
     const [branchCount, activeBranchCount] = await Promise.all([
-      Branch.countDocuments({ center: centerId }),
-      Branch.countDocuments({ center: centerId, active: true }),
+      Branch.countDocuments(mongoose.sanitizeFilter({ center: centerId })),
+      Branch.countDocuments(
+        mongoose.sanitizeFilter({ center: centerId, active: true }),
+      ),
     ]);
 
     return res.json({
@@ -148,7 +154,9 @@ export async function getCenterProfile(req, res) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId).lean();
+    const center = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ _id: centerId }),
+    ).lean();
     if (!center) return centerNotFound(res);
     return res.json({ center });
   } catch {
@@ -163,7 +171,9 @@ export async function getCenterSettings(req, res) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const center = await ServiceCenter.findById(centerId).select("settings");
+    const center = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ _id: centerId }),
+    ).select("settings");
     if (!center) return centerNotFound(res);
     return res.json({ settings: center.settings });
   } catch {
@@ -183,8 +193,8 @@ export async function updateCenterProfile(req, res) {
 
     const changes = pickFields(req.body, CENTER_PROFILE_FIELDS);
 
-    const center = await ServiceCenter.findByIdAndUpdate(
-      centerId,
+    const center = await ServiceCenter.findOneAndUpdate(
+      mongoose.sanitizeFilter({ _id: centerId }),
       { $set: changes },
       { returnDocument: "after", runValidators: true },
     );
@@ -208,7 +218,9 @@ export async function updateCenterSettings(req, res) {
       return res.status(400).json({ message: "A valid request body is required." });
     }
 
-    const center = await ServiceCenter.findById(centerId);
+    const center = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ _id: centerId }),
+    );
     if (!center) return centerNotFound(res);
 
     const changes = pickFields(req.body, CENTER_SETTING_FIELDS);
@@ -236,7 +248,9 @@ export async function createBranch(req, res) {
       return res.status(400).json({ message: "A valid request body is required." });
     }
 
-    const center = await ServiceCenter.findById(centerId).select("_id");
+    const center = await ServiceCenter.findOne(
+      mongoose.sanitizeFilter({ _id: centerId }),
+    ).select("_id");
     if (!center) return centerNotFound(res);
 
     const branch = await Branch.create({
@@ -259,7 +273,9 @@ export async function getCenterBranches(req, res) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
-    const branches = await Branch.find({ center: centerId }).sort({ createdAt: 1 });
+    const branches = await Branch.find(
+      mongoose.sanitizeFilter({ center: centerId }),
+    ).sort({ createdAt: 1 });
     return res.json({ branches });
   } catch {
     return res.status(500).json({ message: "Could not load branches." });
@@ -274,7 +290,9 @@ export async function getBranchById(req, res) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
-    const branch = await Branch.findOne({ _id: branchId, center: centerId });
+    const branch = await Branch.findOne(
+      mongoose.sanitizeFilter({ _id: branchId, center: centerId }),
+    );
     if (!branch) {
       return res.status(404).json({ message: "Branch not found." });
     }
@@ -298,7 +316,7 @@ export async function updateBranch(req, res) {
     const changes = pickFields(req.body, BRANCH_FIELDS);
 
     const branch = await Branch.findOneAndUpdate(
-      { _id: branchId, center: centerId },
+      mongoose.sanitizeFilter({ _id: branchId, center: centerId }),
       { $set: changes },
       { returnDocument: "after", runValidators: true },
     );
@@ -322,7 +340,9 @@ export async function deleteBranch(req, res) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
-    const branch = await Branch.findOneAndDelete({ _id: branchId, center: centerId });
+    const branch = await Branch.findOneAndDelete(
+      mongoose.sanitizeFilter({ _id: branchId, center: centerId }),
+    );
     if (!branch) {
       return res.status(404).json({ message: "Branch not found." });
     }
@@ -344,7 +364,7 @@ export async function updateBranchStatus(req, res) {
     }
 
     const branch = await Branch.findOneAndUpdate(
-      { _id: branchId, center: centerId },
+      mongoose.sanitizeFilter({ _id: branchId, center: centerId }),
       { $set: { active: req.body.active } },
       { returnDocument: "after", runValidators: true },
     );
