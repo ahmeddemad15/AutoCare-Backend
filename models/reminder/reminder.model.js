@@ -14,13 +14,13 @@ const maintenanceReminderSchema = new mongoose.Schema(
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required: [true, "User Name Required"],
       immutable: true,
     },
     vehicle: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Vehicle",
-      required: true,
+      required: [true, "User Name Required"],
       immutable: true,
     },
     title: { type: String, required: true, trim: true, maxlength: 100 },
