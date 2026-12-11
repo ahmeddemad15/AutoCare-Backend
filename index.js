@@ -8,9 +8,11 @@ import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
 import serviceRoutes from "./routes/service/service.routes.js";
 import reportRoutes from "./routes/report/report.routes.js";
+import reminderRoutes from "./routes/reminder/reminder.routes.js";
+import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
 import bookingRoutes from "./routes/booking/booking.routes.js";
 import invoiceRoutes from "./routes/invoice/invoice.routes.js";
-
+import reviewRoutes from "./routes/review/review.routes.js";
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
@@ -41,13 +43,23 @@ app.use((req, res, next) => {
   return next();
 });
 app.use(express.json());
+app.get("/", (req, res) => {
+  return res.status(200).json({
+    status: 200,
+    message: "welcome to home !!",
+    data: null,
+  });
+});
 app.use("/api/centers", authMiddleware, centerRoutes);
 
+app.use("/api/reviews", reviewRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/reminders", reminderRoutes);
+app.use("/api/vehicles", vehicleRoutes);
 app.use("/api/bookings", authMiddleware, bookingRoutes);
 app.use("/api/invoices", authMiddleware, invoiceRoutes);
 
@@ -73,3 +85,4 @@ startServer().catch((error) => {
   console.error(error.message);
   process.exit(1);
 });
+export default app;
