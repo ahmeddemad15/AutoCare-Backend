@@ -9,8 +9,14 @@ const reviewSchema = new mongoose.Schema(
     },
     center: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Center",
+      ref: "ServiceCenter",
       required: true,
+    },
+    booking: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Booking",
+      required: true,
+      unique: true, // one review per booking
     },
     rating: {
       type: Number,
@@ -28,7 +34,5 @@ const reviewSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// one review per user per center
-reviewSchema.index({ user: 1, center: 1 }, { unique: true });
-const REVIEW = mongoose.model("Review", reviewSchema);
+const REVIEW = mongoose.models.Review || mongoose.model("Review", reviewSchema);
 export default REVIEW;
