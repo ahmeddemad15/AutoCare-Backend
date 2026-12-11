@@ -76,7 +76,7 @@ export async function getMyReminders(req, res) {
           .status(400)
           .json({ message: "Status must be pending or completed." });
       }
-      filter.status = status;
+      filter.status = { $eq: String(status) };
     }
     if (vehicleId !== undefined) filter.vehicle = { $eq: String(vehicleId) };
 
