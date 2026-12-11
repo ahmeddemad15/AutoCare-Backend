@@ -12,15 +12,14 @@ import { authorizeMiddleware } from "../../middlewares/authorization.middleware.
 
 const router = Router();
 
-// need to make sure of auth first then get back by next()
 router.use(authMiddleware, authorizeMiddleware("owner"));
 
-router.post("/", createReminder); // create
-router.get("/", getMyReminders); // get my reminders
-router.get("/:reminderId", getReminderById); // get single reminder
-router.put("/:reminderId", updateReminder); // update
-router.patch("/:reminderId", updateReminder); // update
-router.patch("/:reminderId/complete", completeReminder); // mark as done
-router.delete("/:reminderId", deleteReminder); // delete
+router.post("/", createReminder);
+router.get("/", getMyReminders);
+router.get("/:reminderId", getReminderById);
+router.put("/:reminderId", updateReminder);
+router.patch("/:reminderId", updateReminder);
+router.patch("/:reminderId/complete", completeReminder);
+router.delete("/:reminderId", deleteReminder);
 
 export default router;

@@ -13,6 +13,7 @@ import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
 import bookingRoutes from "./routes/booking/booking.routes.js";
 import invoiceRoutes from "./routes/invoice/invoice.routes.js";
 import reviewRoutes from "./routes/review/review.routes.js";
+import expenseRoutes from "./routes/expense/expense.routes.js";
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
@@ -62,6 +63,7 @@ app.use("/api/reminders", reminderRoutes);
 app.use("/api/vehicles", vehicleRoutes);
 app.use("/api/bookings", authMiddleware, bookingRoutes);
 app.use("/api/invoices", authMiddleware, invoiceRoutes);
+app.use("/api/expenses", expenseRoutes);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
@@ -85,4 +87,3 @@ startServer().catch((error) => {
   console.error(error.message);
   process.exit(1);
 });
-export default app;
