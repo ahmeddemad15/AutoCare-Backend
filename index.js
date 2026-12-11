@@ -6,16 +6,8 @@ import centerRoutes from "./routes/center/center.routes.js";
 import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
-<<<<<<< HEAD
-app.use(
-  cors({
-    origin: "https://autocare-sandy-seven.vercel.app/",
-  }),
-);
-=======
 import serviceRoutes from "./routes/service/service.routes.js";
 import reportRoutes from "./routes/report/report.routes.js";
->>>>>>> 526675aa89324b56114bac516937258d07aad015
 
 const app = express();
 const port = process.env.PORT || 3000;
