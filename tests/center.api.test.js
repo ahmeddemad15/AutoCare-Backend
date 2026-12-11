@@ -112,7 +112,12 @@ test("center and branch routes persist CRUD data in MongoDB", async () => {
 
   const updatedProfile = await request(`/${centerId}/profile`, {
     method: "PUT",
-    body: { name: "Updated Auto Center", address: "Cairo" },
+    body: {
+      name: "Updated Auto Center",
+      address: "Cairo",
+      status: "approved",
+      owner: new mongoose.Types.ObjectId().toString(),
+    },
   });
   assert.equal(updatedProfile.response.status, 200);
   assert.equal(updatedProfile.data.center.name, "Updated Auto Center");
@@ -120,10 +125,15 @@ test("center and branch routes persist CRUD data in MongoDB", async () => {
     (await ServiceCenter.findById(centerId).lean()).address,
     "Cairo",
   );
+  assert.equal((await ServiceCenter.findById(centerId).lean()).status, "pending");
 
   const settings = await request(`/${centerId}/settings`, {
     method: "PATCH",
-    body: { automaticConfirmation: false, advanceBookingHours: 48 },
+    body: {
+      automaticConfirmation: false,
+      advanceBookingHours: 48,
+      $set: { status: "approved" },
+    },
   });
   assert.equal(settings.response.status, 200);
   assert.equal(settings.data.settings.automaticConfirmation, false);
@@ -136,12 +146,15 @@ test("center and branch routes persist CRUD data in MongoDB", async () => {
   });
   assert.equal(invalidBranch.response.status, 400);
 
+  const requestedBranchId = new mongoose.Types.ObjectId().toString();
   const createdBranch = await request(`/${centerId}/branches`, {
     method: "POST",
     body: {
       name: "Nasr City Branch",
       address: "Cairo",
       bays: 5,
+      center: new mongoose.Types.ObjectId().toString(),
+      _id: requestedBranchId,
     },
   });
   assert.equal(createdBranch.response.status, 201);
@@ -150,6 +163,7 @@ test("center and branch routes persist CRUD data in MongoDB", async () => {
     (await Branch.findById(branchId).lean()).center.toString(),
     centerId,
   );
+  assert.notEqual(createdBranch.data.branch._id, requestedBranchId);
 
   const branches = await request(`/${centerId}/branches`);
   assert.equal(branches.response.status, 200);
@@ -193,4 +207,7 @@ test("center and branch routes persist CRUD data in MongoDB", async () => {
 
   const invalidId = await request("/not-an-id/profile");
   assert.equal(invalidId.response.status, 400);
+
+  const invalidBranchId = await request(`/${centerId}/branches/%24ne`);
+  assert.equal(invalidBranchId.response.status, 400);
 });

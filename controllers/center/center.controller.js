@@ -2,16 +2,64 @@ import mongoose from "mongoose";
 import { ServiceCenter } from "../../models/center/center.model.js";
 import { Branch } from "../../models/center/branch.model.js";
 
-function isValidObjectId(id) {
-  return mongoose.Types.ObjectId.isValid(id);
+const CENTER_PROFILE_FIELDS = new Set([
+  "name",
+  "branchLabel",
+  "email",
+  "phone",
+  "address",
+  "description",
+  "hours",
+]);
+const CENTER_SETTING_FIELDS = new Set([
+  "automaticConfirmation",
+  "allowCancellation",
+  "advanceBookingHours",
+  "cancellationDeadlineHours",
+  "emailNotifications",
+  "newBookingNotifications",
+  "bookingStatusUpdates",
+  "newCustomerNotifications",
+  "showPhone",
+  "showAddress",
+]);
+const BRANCH_FIELDS = new Set([
+  "name",
+  "address",
+  "manager",
+  "phone",
+  "bays",
+  "limit",
+  "open",
+  "close",
+  "days",
+  "active",
+]);
+
+function toObjectId(value) {
+  if (value instanceof mongoose.Types.ObjectId) return value;
+  if (typeof value !== "string" || !/^[\da-f]{24}$/i.test(value)) return null;
+  return new mongoose.Types.ObjectId(value);
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function pickFields(source, allowed) {
+  return Object.fromEntries(
+    Object.entries(source).filter(([key]) => allowed.has(key)),
+  );
 }
 
 function getCenterId(req) {
-  return req.center?._id || req.user?.centerId || req.centerId || req.params.centerId;
+  return toObjectId(
+    req.center?._id || req.user?.centerId || req.centerId || req.params.centerId,
+  );
 }
 
 function getOwnerId(req) {
-  return req.user?._id || req.user?.id;
+  return toObjectId(req.user?._id || req.user?.id);
 }
 
 function centerNotFound(res) {
@@ -24,7 +72,12 @@ export async function getCurrentCenter(req, res) {
   }
 
   try {
-    const center = await ServiceCenter.findOne({ owner: req.user._id }).lean();
+    const owner = getOwnerId(req);
+    if (!owner) {
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    const center = await ServiceCenter.findOne({ owner }).lean();
     if (!center) return centerNotFound(res);
     return res.json({ center });
   } catch {
@@ -38,6 +91,9 @@ export async function registerCenter(req, res) {
     if (!owner) {
       return res.status(401).json({ message: "Authentication required." });
     }
+    if (!isRecord(req.body)) {
+      return res.status(400).json({ message: "A valid request body is required." });
+    }
 
     const existing = await ServiceCenter.findOne({ owner });
     if (existing) {
@@ -45,7 +101,7 @@ export async function registerCenter(req, res) {
     }
 
     const center = await ServiceCenter.create({
-      ...req.body,
+      ...pickFields(req.body, CENTER_PROFILE_FIELDS),
       owner,
       status: "pending",
     });
@@ -64,7 +120,7 @@ export async function registerCenter(req, res) {
 export async function getCenterDashboard(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!centerId) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
@@ -88,7 +144,7 @@ export async function getCenterDashboard(req, res) {
 export async function getCenterProfile(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!centerId) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
@@ -103,6 +159,10 @@ export async function getCenterProfile(req, res) {
 export async function getCenterSettings(req, res) {
   try {
     const centerId = getCenterId(req);
+    if (!centerId) {
+      return res.status(400).json({ message: "Invalid service center id." });
+    }
+
     const center = await ServiceCenter.findById(centerId).select("settings");
     if (!center) return centerNotFound(res);
     return res.json({ settings: center.settings });
@@ -114,14 +174,14 @@ export async function getCenterSettings(req, res) {
 export async function updateCenterProfile(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!centerId) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
+    if (!isRecord(req.body)) {
+      return res.status(400).json({ message: "A valid request body is required." });
+    }
 
-    const allowed = ["name", "branchLabel", "email", "phone", "address", "description", "hours"];
-    const changes = Object.fromEntries(
-      Object.entries(req.body).filter(([key]) => allowed.includes(key)),
-    );
+    const changes = pickFields(req.body, CENTER_PROFILE_FIELDS);
 
     const center = await ServiceCenter.findByIdAndUpdate(
       centerId,
@@ -141,30 +201,19 @@ export async function updateCenterProfile(req, res) {
 export async function updateCenterSettings(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!centerId) {
       return res.status(400).json({ message: "Invalid service center id." });
+    }
+    if (!isRecord(req.body)) {
+      return res.status(400).json({ message: "A valid request body is required." });
     }
 
     const center = await ServiceCenter.findById(centerId);
     if (!center) return centerNotFound(res);
 
-    const allowed = [
-      "automaticConfirmation",
-      "allowCancellation",
-      "advanceBookingHours",
-      "cancellationDeadlineHours",
-      "emailNotifications",
-      "newBookingNotifications",
-      "bookingStatusUpdates",
-      "newCustomerNotifications",
-      "showPhone",
-      "showAddress",
-    ];
-
-    for (const key of allowed) {
-      if (Object.prototype.hasOwnProperty.call(req.body, key)) {
-        center.settings[key] = req.body[key];
-      }
+    const changes = pickFields(req.body, CENTER_SETTING_FIELDS);
+    for (const [key, value] of Object.entries(changes)) {
+      center.settings[key] = value;
     }
 
     await center.save();
@@ -180,14 +229,20 @@ export async function updateCenterSettings(req, res) {
 export async function createBranch(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!centerId) {
       return res.status(400).json({ message: "Invalid service center id." });
+    }
+    if (!isRecord(req.body)) {
+      return res.status(400).json({ message: "A valid request body is required." });
     }
 
     const center = await ServiceCenter.findById(centerId).select("_id");
     if (!center) return centerNotFound(res);
 
-    const branch = await Branch.create({ ...req.body, center: centerId });
+    const branch = await Branch.create({
+      ...pickFields(req.body, BRANCH_FIELDS),
+      center: centerId,
+    });
     return res.status(201).json({ branch });
   } catch (error) {
     if (error?.name === "ValidationError") {
@@ -200,7 +255,7 @@ export async function createBranch(req, res) {
 export async function getCenterBranches(req, res) {
   try {
     const centerId = getCenterId(req);
-    if (!isValidObjectId(centerId)) {
+    if (!centerId) {
       return res.status(400).json({ message: "Invalid service center id." });
     }
 
@@ -214,8 +269,8 @@ export async function getCenterBranches(req, res) {
 export async function getBranchById(req, res) {
   try {
     const centerId = getCenterId(req);
-    const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    const branchId = toObjectId(req.params.branchId);
+    if (!centerId || !branchId) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
@@ -232,15 +287,15 @@ export async function getBranchById(req, res) {
 export async function updateBranch(req, res) {
   try {
     const centerId = getCenterId(req);
-    const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    const branchId = toObjectId(req.params.branchId);
+    if (!centerId || !branchId) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
+    if (!isRecord(req.body)) {
+      return res.status(400).json({ message: "A valid request body is required." });
+    }
 
-    const allowed = ["name", "address", "manager", "phone", "bays", "limit", "open", "close", "days", "active"];
-    const changes = Object.fromEntries(
-      Object.entries(req.body).filter(([key]) => allowed.includes(key)),
-    );
+    const changes = pickFields(req.body, BRANCH_FIELDS);
 
     const branch = await Branch.findOneAndUpdate(
       { _id: branchId, center: centerId },
@@ -262,8 +317,8 @@ export async function updateBranch(req, res) {
 export async function deleteBranch(req, res) {
   try {
     const centerId = getCenterId(req);
-    const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    const branchId = toObjectId(req.params.branchId);
+    if (!centerId || !branchId) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
 
@@ -280,11 +335,11 @@ export async function deleteBranch(req, res) {
 export async function updateBranchStatus(req, res) {
   try {
     const centerId = getCenterId(req);
-    const { branchId } = req.params;
-    if (!isValidObjectId(centerId) || !isValidObjectId(branchId)) {
+    const branchId = toObjectId(req.params.branchId);
+    if (!centerId || !branchId) {
       return res.status(400).json({ message: "Invalid center or branch id." });
     }
-    if (typeof req.body.active !== "boolean") {
+    if (!isRecord(req.body) || typeof req.body.active !== "boolean") {
       return res.status(400).json({ message: "active must be a boolean." });
     }
 
