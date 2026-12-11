@@ -7,8 +7,6 @@ import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
 import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
-import expenseRoutes from "./routes/expense/expense.routes.js";
-
 import serviceRoutes from "./routes/service/service.routes.js";
 import reportRoutes from "./routes/report/report.routes.js";
 import reminderRoutes from "./routes/reminder/reminder.routes.js";
