@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { User } from "../../models/user/user.model.js";
 import { ServiceCenter } from "../../models/center/center.model.js";
 import { CenterApplication } from "../../models/centerApplication/centerApplication.model.js";
+import { Booking } from "../../models/booking/booking.model.js";
 
 const USER_ROLES = new Set(["owner", "center", "admin"]);
 const USER_STATUSES = new Set(["active", "suspended"]);
@@ -163,5 +164,94 @@ export async function rejectCenterApplication(req, res) {
     return res.json({ application });
   } catch {
     return res.status(500).json({ message: "Could not reject the application." });
+  }
+}
+
+// --- platform statistics (admin dashboard cards + monthly volume chart) ---
+
+const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const VOLUME_MONTHS = 6;
+
+// First instant of the oldest month inside the chart window, in UTC. Bookings
+// completed before it are outside the chart, so the query stays small.
+function volumeWindowStart(now) {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (VOLUME_MONTHS - 1), 1),
+  );
+}
+
+function monthKey(year, monthIndex) {
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
+}
+
+// The six months ending with the current one, oldest first. Every month is
+// present (zero when nothing was completed) so the chart always has six points
+// and never shows invented numbers.
+function buildVolumeBuckets(now, countsByMonth) {
+  const buckets = [];
+  for (let offset = VOLUME_MONTHS - 1; offset >= 0; offset -= 1) {
+    const date = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1),
+    );
+    const key = monthKey(date.getUTCFullYear(), date.getUTCMonth());
+    buckets.push({
+      key,
+      month: MONTH_LABELS[date.getUTCMonth()],
+      volume: countsByMonth.get(key) || 0,
+    });
+  }
+  return buckets;
+}
+
+// GET /api/admin/stats - counts behind the four KPI cards plus the number of
+// completed bookings per month for the last six months.
+export async function getPlatformStats(_req, res) {
+  const now = new Date();
+
+  try {
+    const [registeredUsers, activeCenters, fulfilledBookings, openInquiries, monthlyRows] =
+      await Promise.all([
+        User.countDocuments({}),
+        ServiceCenter.countDocuments({ status: "approved" }),
+        Booking.countDocuments({ status: "completed" }),
+        CenterApplication.countDocuments({ status: "pending" }),
+        Booking.aggregate([
+          { $match: { status: "completed", completedAt: { $gte: volumeWindowStart(now) } } },
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: "%Y-%m",
+                  date: "$completedAt",
+                  timezone: "UTC",
+                },
+              },
+              volume: { $sum: 1 },
+            },
+          },
+        ]),
+      ]);
+
+    const countsByMonth = new Map(monthlyRows.map((row) => [row._id, row.volume]));
+
+    return res.json({
+      stats: { registeredUsers, activeCenters, fulfilledBookings, openInquiries },
+      monthlyVolume: buildVolumeBuckets(now, countsByMonth),
+    });
+  } catch {
+    return res.status(500).json({ message: "Could not load the platform statistics." });
   }
 }
