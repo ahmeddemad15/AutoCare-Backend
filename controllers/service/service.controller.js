@@ -1,7 +1,6 @@
 import mongoose from "mongoose";
 import { Service } from "../../models/service/service.model.js";
 import { Report } from "../../models/report/report.model.js";
-import { deleteImage, isCloudinaryConfigured, uploadImageBuffer } from "../../config/cloudinary.js";
 import { readPagination } from "../../utils/pagination.js";
 
 const SORT_OPTIONS = {
@@ -14,6 +13,13 @@ const SORT_OPTIONS = {
 
 const IMAGE_URL_PATTERN = /^https?:\/\/\S+$/i;
 const MAX_SEARCH_LENGTH = 100;
+
+// Service images are stored in MongoDB as a data URL (no external image host and
+// no extra configuration). The admin form shrinks a picture to 600px before it is
+// sent, so a real image stays around 40-70KB; these caps only stop abuse.
+const IMAGE_DATA_URL_START = "data:image/";
+const MAX_IMAGE_LENGTH = 1_500_000;
+const MAX_IMAGE_BYTES = 1_200_000;
 
 function isValidObjectId(id) {
   return mongoose.Types.ObjectId.isValid(id);
@@ -89,8 +95,12 @@ function checkPrice(value) {
 }
 
 function checkImage(value) {
-  if (isBlank(value)) return "";
-  return IMAGE_URL_PATTERN.test(text(value)) ? "" : "Image must be a valid http(s) URL.";
+  const image = text(value);
+  if (!image) return "";
+  if (image.startsWith(IMAGE_DATA_URL_START)) {
+    return image.length <= MAX_IMAGE_LENGTH ? "" : "Image data is too large.";
+  }
+  return IMAGE_URL_PATTERN.test(image) ? "" : "Image must be a valid http(s) URL or an image data URL.";
 }
 
 function checkIsActive(value) {
@@ -202,17 +212,15 @@ async function listServices(req, res, { onlyActive }) {
   }
 }
 
-// Streams req.file to Cloudinary. On failure it answers the request and reports it.
-async function uploadRequestImage(req, res) {
-  if (!req.file) return { uploaded: null };
-
-  try {
-    return { uploaded: await uploadImageBuffer(req.file.buffer) };
-  } catch (error) {
-    console.error(`Could not upload the service image: ${error.message}`);
-    res.status(502).json({ message: "Could not upload the image to Cloudinary." });
-    return { failed: true };
+// Turns the uploaded file into a data URL stored in MongoDB. Returns { value }
+// (value null when no file was sent) or { error } when the file is too large.
+function readUploadedImage(req) {
+  if (!req.file) return { value: null };
+  if (req.file.size > MAX_IMAGE_BYTES) {
+    return { error: "Image is too large after resizing. Please choose a smaller image." };
   }
+  const base64 = req.file.buffer.toString("base64");
+  return { value: `data:${req.file.mimetype};base64,${base64}` };
 }
 
 export async function createService(req, res) {
@@ -220,13 +228,8 @@ export async function createService(req, res) {
   const message = validateServiceInput(body);
   if (message) return res.status(400).json({ message });
 
-  if (req.file && !isCloudinaryConfigured()) {
-    return res.status(503).json({ message: "Image upload is not configured." });
-  }
-
-  const upload = await uploadRequestImage(req, res);
-  if (upload.failed) return;
-  const uploadedImage = upload.uploaded;
+  const uploaded = readUploadedImage(req);
+  if (uploaded.error) return res.status(400).json({ message: uploaded.error });
 
   try {
     const service = await Service.create({
@@ -234,15 +237,12 @@ export async function createService(req, res) {
       description: text(body.description),
       category: text(body.category).toLowerCase(),
       price: Number(body.price),
-      image: uploadedImage?.secure_url || text(body.image) || undefined,
-      imagePublicId: uploadedImage?.public_id || undefined,
+      image: uploaded.value || text(body.image) || undefined,
       isActive: toBoolean(body.isActive) ?? true,
     });
 
     return res.status(201).json({ service });
   } catch (error) {
-    // Do not leave an orphan image in Cloudinary when saving fails.
-    if (uploadedImage) await deleteImage(uploadedImage.public_id);
     if (error?.name === "ValidationError") {
       return res.status(400).json({ message: error.message });
     }
@@ -295,30 +295,24 @@ function applyServiceFields(service, body) {
   }
 }
 
-// Applies the image part of an update: { failed } or { changed }.
-async function applyImageChange(service, req, body, res) {
-  const removeImage = toBoolean(body.removeImage) === true;
-
-  if (req.file) {
-    const upload = await uploadRequestImage(req, res);
-    if (upload.failed) return { failed: true, changed: false };
-    service.image = upload.uploaded.secure_url;
-    service.imagePublicId = upload.uploaded.public_id;
-    return { failed: false, changed: true };
+// Applies the image part of an update. Returns true when the image changed.
+function applyImageChange(service, uploadedImage, body) {
+  if (uploadedImage) {
+    service.image = uploadedImage;
+    return true;
   }
 
-  if (removeImage) {
+  if (toBoolean(body.removeImage) === true) {
     service.image = undefined;
-    service.imagePublicId = undefined;
-    return { failed: false, changed: true };
+    return true;
   }
 
   if (body.image !== undefined) {
     service.image = text(body.image) || undefined;
-    return { failed: false, changed: true };
+    return true;
   }
 
-  return { failed: false, changed: false };
+  return false;
 }
 
 export async function updateService(req, res) {
@@ -329,26 +323,17 @@ export async function updateService(req, res) {
   const message = validateServiceInput(body, { partial: true });
   if (message) return res.status(400).json({ message });
 
-  if (req.file && !isCloudinaryConfigured()) {
-    return res.status(503).json({ message: "Image upload is not configured." });
-  }
+  const uploaded = readUploadedImage(req);
+  if (uploaded.error) return res.status(400).json({ message: uploaded.error });
 
   try {
     const service = await Service.findById(serviceId);
     if (!service) return serviceNotFound(res);
 
     applyServiceFields(service, body);
-
-    const previousPublicId = service.imagePublicId;
-    const change = await applyImageChange(service, req, body, res);
-    if (change.failed) return;
+    applyImageChange(service, uploaded.value, body);
 
     await service.save();
-
-    // Clean the old file only after the new one is saved.
-    if (change.changed && previousPublicId && previousPublicId !== service.imagePublicId) {
-      await deleteImage(previousPublicId);
-    }
 
     return res.json({ service });
   } catch (error) {
@@ -371,7 +356,6 @@ export async function deleteService(req, res) {
     const reports = await Report.deleteMany({ service: service._id });
 
     await service.deleteOne();
-    await deleteImage(service.imagePublicId);
 
     return res.json({
       message: "Service deleted.",

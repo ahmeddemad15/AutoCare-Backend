@@ -158,7 +158,7 @@ async function createValidService() {
   assert.equal(service.category, "maintenance");
   assert.equal(service.price, 450);
   assert.equal(service.isActive, true);
-  assert.equal(service.imagePublicId, undefined);
+  assert.equal(service.image, undefined);
 
   const saved = await Service.findById(service._id).lean();
   assert.equal(saved.name, validService.name);
@@ -256,13 +256,46 @@ async function checkUploadGuards() {
   assert.equal(tooBig.response.status, 400);
   assert.equal(tooBig.data.message, "Image is too large. Maximum size is 5MB.");
 
-  const notConfigured = await request("/api/services", {
+  const tooLargeAfterResize = await request("/api/services", {
+    method: "POST",
+    form: imageForm(new Blob([new Uint8Array(1300 * 1024)], { type: "image/png" }), "resized.png"),
+    token: adminToken,
+  });
+  assert.equal(tooLargeAfterResize.response.status, 400);
+  assert.equal(
+    tooLargeAfterResize.data.message,
+    "Image is too large after resizing. Please choose a smaller image.",
+  );
+
+  // A small image is stored in MongoDB as a data URL and comes back the same way.
+  const uploaded = await request("/api/services", {
     method: "POST",
     form: imageForm(new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), "small.png"),
     token: adminToken,
   });
-  assert.equal(notConfigured.response.status, 503);
-  assert.equal(notConfigured.data.message, "Image upload is not configured.");
+  assert.equal(uploaded.response.status, 201);
+  assert.match(uploaded.data.service.image, /^data:image\/png;base64,/);
+
+  const uploadedId = uploaded.data.service._id;
+  assert.match((await Service.findById(uploadedId).lean()).image, /^data:image\/png;base64,/);
+
+  const replacedImage = await request(`/api/services/${uploadedId}`, {
+    method: "PUT",
+    form: imageForm(new Blob([new Uint8Array([255, 216, 255])], { type: "image/jpeg" }), "small.jpg"),
+    token: adminToken,
+  });
+  assert.equal(replacedImage.response.status, 200);
+  assert.match(replacedImage.data.service.image, /^data:image\/jpeg;base64,/);
+
+  const removedImage = await request(`/api/services/${uploadedId}`, {
+    method: "PUT",
+    body: { removeImage: true },
+    token: adminToken,
+  });
+  assert.equal(removedImage.response.status, 200);
+  assert.equal(removedImage.data.service.image, undefined);
+
+  await request(`/api/services/${uploadedId}`, { method: "DELETE", token: adminToken });
 }
 
 async function checkReportGuards(serviceId) {
