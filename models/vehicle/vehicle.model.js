@@ -26,7 +26,7 @@ const vehicleSchema = new mongoose.Schema(
     plate: { type: String, required: true, trim: true, maxlength: 20 },
     odometerKm: { type: Number, required: true, min: 0 },
     lastOilChangeKm: { type: Number, min: 0 },
-    image: { type: String, trim: true, maxlength: 300 },
+    image: { type: String, trim: true },
     // Soft delete: expenses of a removed car must stay valid
     isActive: { type: Boolean, default: true },
   },

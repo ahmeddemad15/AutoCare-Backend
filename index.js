@@ -7,12 +7,16 @@ import tempAuthRoutes from "./routes/tempAuth.routes.js";
 import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
+import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
+import expenseRoutes from "./routes/expense/expense.routes.js";
 
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
-  (process.env.FRONTEND_ORIGINS ||
-    "http://localhost:5173,http://127.0.0.1:5173")
+  (
+    process.env.FRONTEND_ORIGINS ||
+    "http://localhost:5173,http://127.0.0.1:5173"
+  )
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
@@ -27,11 +31,11 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
   }
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization",
+    "Access-Control-Allow-Methods",
+    "GET,POST,PUT,PATCH,DELETE,OPTIONS",
   );
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   return next();
 });
@@ -42,7 +46,9 @@ if (process.env.NODE_ENV === "development") {
 } else {
   app.use("/api/centers", centerRoutes);
 }
-
+app.use("/api/vehicles", vehicleRoutes);
+app.use("/api/expenses", expenseRoutes);
+app.use("/uploads", express.static("uploads"));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
