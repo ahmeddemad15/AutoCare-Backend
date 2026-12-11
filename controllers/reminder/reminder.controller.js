@@ -42,7 +42,7 @@ export async function createReminder(req, res) {
 
     // The car must belong to this user and not be removed
     const vehicle = await Vehicle.findOne({
-      _id: vehicleId,
+      _id: { $eq: String(vehicleId) },
       owner: req.user._id,
       isActive: true,
     });
@@ -78,7 +78,7 @@ export async function getMyReminders(req, res) {
       }
       filter.status = status;
     }
-    if (vehicleId !== undefined) filter.vehicle = vehicleId;
+    if (vehicleId !== undefined) filter.vehicle = { $eq: String(vehicleId) };
 
     const { page, limit, skip } = readPagination(req.query);
     const [reminders, total] = await Promise.all([

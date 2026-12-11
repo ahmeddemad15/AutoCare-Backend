@@ -16,7 +16,7 @@ export const createReview = async (req, res) => {
 
     // findOne: the booking must belong to this user
     const booking = await Booking.findOne({
-      _id: bookingId,
+      _id: { $eq: String(bookingId) },
       user: req.user._id,
     });
     if (!booking) {
@@ -74,7 +74,7 @@ export const getReviews = async (req, res) => {
       if (!centerExists) {
         return res.status(404).json({ message: "Center not found." });
       }
-      filter.center = req.query.center;
+      filter.center = { $eq: String(req.query.center) };
     }
 
     const reviews = await Review.find(filter)
