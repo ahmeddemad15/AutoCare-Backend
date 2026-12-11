@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  getCurrentCenter,
   registerCenter,
   getCenterDashboard,
   getCenterProfile,
@@ -12,13 +13,22 @@ import {
   updateBranch,
   deleteBranch,
   updateBranchStatus,
+  getAllCenters,
+  getCenterById,
+  getCenterServices,
 } from "../../controllers/center/center.controller.js";
 import { requireOwnedCenter } from "../../middlewares/centerAccess.middleware.js";
 
 const router = Router();
 
+// Customer / public browsing routes (must stay ABOVE requireOwnedCenter)
+router.get("/", getAllCenters);
+router.get("/current", getCurrentCenter);
 router.post("/register", registerCenter);
+router.get("/:centerId", getCenterById);
+router.get("/:centerId/services", getCenterServices);
 
+// Center-owner protected routes
 router.use("/:centerId", requireOwnedCenter);
 
 router.get("/:centerId/dashboard", getCenterDashboard);

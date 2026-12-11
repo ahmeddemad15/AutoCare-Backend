@@ -1,21 +1,26 @@
 import "dotenv/config";
 import express from "express";
 import { connectDB } from "./config/db.js";
-import { authenticateTempAuth } from "./middlewares/tempAuth.middleware.js";
+import { authMiddleware } from "./middlewares/authentication.middleware.js";
 import centerRoutes from "./routes/center/center.routes.js";
-import tempAuthRoutes from "./routes/tempAuth.routes.js";
 import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
 import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
 import expenseRoutes from "./routes/expense/expense.routes.js";
 
+import serviceRoutes from "./routes/service/service.routes.js";
+import reportRoutes from "./routes/report/report.routes.js";
+import reminderRoutes from "./routes/reminder/reminder.routes.js";
+import bookingRoutes from "./routes/booking/booking.routes.js";
+import invoiceRoutes from "./routes/invoice/invoice.routes.js";
+import reviewRoutes from "./routes/review/review.routes.js";
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
   (
     process.env.FRONTEND_ORIGINS ||
-    "http://localhost:5173,http://127.0.0.1:5173"
+    "https://autocare-sandy-seven.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
   )
     .split(",")
     .map((origin) => origin.trim())
@@ -40,18 +45,26 @@ app.use((req, res, next) => {
   return next();
 });
 app.use(express.json());
-if (process.env.NODE_ENV === "development") {
-  app.use("/api/temp-auth", tempAuthRoutes);
-  app.use("/api/centers", authenticateTempAuth, centerRoutes);
-} else {
-  app.use("/api/centers", centerRoutes);
-}
-app.use("/api/vehicles", vehicleRoutes);
-app.use("/api/expenses", expenseRoutes);
-app.use("/uploads", express.static("uploads"));
+app.get("/", (req, res) => {
+  return res.status(200).json({
+    status: 200,
+    message: "welcome to home !!",
+    data: null,
+  });
+});
+app.use("/api/centers", authMiddleware, centerRoutes);
+
+app.use("/api/reviews", reviewRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/services", serviceRoutes);
+app.use("/api/reports", reportRoutes);
+app.use("/api/reminders", reminderRoutes);
+app.use("/api/vehicles", vehicleRoutes);
+app.use("/api/expenses", expenseRoutes);
+app.use("/api/bookings", authMiddleware, bookingRoutes);
+app.use("/api/invoices", authMiddleware, invoiceRoutes);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
@@ -75,3 +88,4 @@ startServer().catch((error) => {
   console.error(error.message);
   process.exit(1);
 });
+export default app;

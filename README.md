@@ -18,6 +18,7 @@ Base path: `/api/centers`
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/register` | Register a service center |
+| GET | `/current` | Load the signed-in center account's service center |
 | GET | `/:centerId/dashboard` | Load center dashboard data |
 | GET | `/:centerId/profile` | Load center profile |
 | PUT/PATCH | `/:centerId/profile` | Update center profile |
@@ -39,5 +40,6 @@ npm test
 
 ## Team integration
 
-Authentication and authorization middleware must set `req.user`. The center
-middleware integration should set `req.user.centerId` for center accounts.
+Requests under `/api/centers` require a valid bearer token. The authentication
+middleware sets `req.user`, and center accounts can load their associated center
+through `GET /api/centers/current`.

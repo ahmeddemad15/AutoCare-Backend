@@ -20,7 +20,7 @@ before(async () => {
   app.use(express.json());
   app.use((req, _res, next) => {
     if (req.get("x-test-user") === "authenticated") {
-      req.user = { _id: ownerId };
+      req.user = { _id: ownerId, role: "center" };
     }
     next();
   });
@@ -83,6 +83,15 @@ test("center and branch routes persist CRUD data in MongoDB", async () => {
   assert.equal(registered.data.center.owner, ownerId.toString());
 
   const centerId = registered.data.center._id;
+  const currentCenter = await request("/current");
+  assert.equal(currentCenter.response.status, 200);
+  assert.equal(currentCenter.data.center._id, centerId);
+
+  const unauthenticatedCurrentCenter = await request("/current", {
+    authenticated: false,
+  });
+  assert.equal(unauthenticatedCurrentCenter.response.status, 403);
+
   const savedCenter = await ServiceCenter.findById(centerId).lean();
   assert.equal(savedCenter.name, "Test Auto Center");
   assert.equal(savedCenter.status, "pending");
