@@ -14,6 +14,7 @@ import bookingRoutes from "./routes/booking/booking.routes.js";
 import invoiceRoutes from "./routes/invoice/invoice.routes.js";
 import reviewRoutes from "./routes/review/review.routes.js";
 import expenseRoutes from "./routes/expense/expense.routes.js";
+import errorhandle from "./middlewares/errorhandler.middleware.js";
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
@@ -64,18 +65,20 @@ app.use("/api/vehicles", vehicleRoutes);
 app.use("/api/expenses", expenseRoutes);
 app.use("/api/bookings", authMiddleware, bookingRoutes);
 app.use("/api/invoices", authMiddleware, invoiceRoutes);
-app.use("/api/expenses", expenseRoutes);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.use((error, _req, res, _next) => {
-  if (error instanceof SyntaxError && "body" in error) {
-    return res.status(400).json({ message: "Invalid JSON body." });
-  }
-  return res.status(500).json({ message: "Internal server error." });
+app.use((req, res) => {
+  return res.status(404).json({
+    status: 404,
+    message: "route doesnt exist",
+    data: null,
+  });
 });
+
+app.use(errorhandle);
 
 async function startServer() {
   await connectDB();

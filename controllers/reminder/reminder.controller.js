@@ -11,18 +11,6 @@ function parseDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function handleError(res, error, fallbackMessage) {
-  if (error?.name === "ValidationError") {
-    return res
-      .status(400)
-      .json({ message: Object.values(error.errors)[0].message });
-  }
-  if (error?.name === "CastError") {
-    return res.status(400).json({ message: "Invalid data sent." });
-  }
-  return res.status(500).json({ message: fallbackMessage });
-}
-
 export async function createReminder(req, res) {
   try {
     const { vehicleId, title, type, dueDate, notes } = req.body;
@@ -60,7 +48,7 @@ export async function createReminder(req, res) {
     });
     return res.status(201).json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not create the reminder.");
+    next(error);
   }
 }
 
@@ -96,7 +84,7 @@ export async function getMyReminders(req, res) {
       pages: Math.ceil(total / limit),
     });
   } catch (error) {
-    return handleError(res, error, "Could not load reminders.");
+    return next(error);
   }
 }
 
@@ -137,7 +125,7 @@ export async function updateReminder(req, res) {
     await reminder.save();
     return res.json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not update the reminder.");
+    return next(error);
   }
 }
 
@@ -152,7 +140,7 @@ export async function deleteReminder(req, res) {
     }
     return res.json({ message: "Reminder deleted." });
   } catch (error) {
-    return handleError(res, error, "Could not delete the reminder.");
+    return next(error);
   }
 }
 
@@ -176,7 +164,7 @@ export async function completeReminder(req, res) {
     await reminder.save();
     return res.json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not complete the reminder.");
+    return next(error);
   }
 }
 export async function getReminderById(req, res) {
@@ -190,6 +178,6 @@ export async function getReminderById(req, res) {
     }
     return res.json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not load the reminder.");
+    return next(error);
   }
 }
