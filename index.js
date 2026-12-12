@@ -79,6 +79,12 @@ app.use((req, res) => {
 });
 
 app.use(errorhandle);
+app.use((error, _req, res, _next) => {
+  if (error instanceof SyntaxError && "body" in error) {
+    return res.status(400).json({ message: "Invalid JSON body." });
+  }
+  return res.status(500).json({ message: "Internal server error." });
+});
 
 async function startServer() {
   await connectDB();
@@ -91,3 +97,5 @@ startServer().catch((error) => {
   console.error(error.message);
   process.exit(1);
 });
+
+export default app;
