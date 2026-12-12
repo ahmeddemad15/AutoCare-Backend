@@ -11,7 +11,7 @@ function parseDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export async function createReminder(req, res) {
+export async function createReminder(req, res, next) {
   try {
     const { vehicleId, title, type, dueDate, notes } = req.body;
 
@@ -48,12 +48,12 @@ export async function createReminder(req, res) {
     });
     return res.status(201).json({ reminder });
   } catch (error) {
-    next(error);
+    return next(error);
   }
 }
 
 // Query: status (pending | completed), vehicleId, page, limit
-export async function getMyReminders(req, res) {
+export async function getMyReminders(req, res, next) {
   try {
     const filter = { owner: req.user._id };
 
@@ -89,7 +89,7 @@ export async function getMyReminders(req, res) {
 }
 
 // You can change: title, type, dueDate, notes. The car cannot be changed.
-export async function updateReminder(req, res) {
+export async function updateReminder(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOne({
       _id: req.params.reminderId,
@@ -129,7 +129,7 @@ export async function updateReminder(req, res) {
   }
 }
 
-export async function deleteReminder(req, res) {
+export async function deleteReminder(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOneAndDelete({
       _id: req.params.reminderId,
@@ -144,7 +144,7 @@ export async function deleteReminder(req, res) {
   }
 }
 
-export async function completeReminder(req, res) {
+export async function completeReminder(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOne({
       _id: req.params.reminderId,
@@ -167,7 +167,7 @@ export async function completeReminder(req, res) {
     return next(error);
   }
 }
-export async function getReminderById(req, res) {
+export async function getReminderById(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOne({
       _id: req.params.reminderId,
