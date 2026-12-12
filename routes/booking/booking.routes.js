@@ -5,7 +5,7 @@ import {
   getBookingById,
   cancelBooking,
 } from "../../controllers/booking/booking.controller.js";
-import { getCenterBookings } from "../../controllers/booking/centerBooking.controller.js";
+import { getCenterBookings } from "../../controllers/bookings/centerBookings.controller.js";
 import { authorizeMiddleware } from "../../middlewares/authorization.middleware.js";
 
 const router = express.Router();
