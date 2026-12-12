@@ -11,19 +11,7 @@ function parseDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function handleError(res, error, fallbackMessage) {
-  if (error?.name === "ValidationError") {
-    return res
-      .status(400)
-      .json({ message: Object.values(error.errors)[0].message });
-  }
-  if (error?.name === "CastError") {
-    return res.status(400).json({ message: "Invalid data sent." });
-  }
-  return res.status(500).json({ message: fallbackMessage });
-}
-
-export async function createReminder(req, res) {
+export async function createReminder(req, res, next) {
   try {
     const { vehicleId, title, type, dueDate, notes } = req.body;
 
@@ -60,12 +48,12 @@ export async function createReminder(req, res) {
     });
     return res.status(201).json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not create the reminder.");
+    return next(error);
   }
 }
 
 // Query: status (pending | completed), vehicleId, page, limit
-export async function getMyReminders(req, res) {
+export async function getMyReminders(req, res, next) {
   try {
     const filter = { owner: req.user._id };
 
@@ -96,12 +84,12 @@ export async function getMyReminders(req, res) {
       pages: Math.ceil(total / limit),
     });
   } catch (error) {
-    return handleError(res, error, "Could not load reminders.");
+    return next(error);
   }
 }
 
 // You can change: title, type, dueDate, notes. The car cannot be changed.
-export async function updateReminder(req, res) {
+export async function updateReminder(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOne({
       _id: req.params.reminderId,
@@ -137,11 +125,11 @@ export async function updateReminder(req, res) {
     await reminder.save();
     return res.json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not update the reminder.");
+    return next(error);
   }
 }
 
-export async function deleteReminder(req, res) {
+export async function deleteReminder(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOneAndDelete({
       _id: req.params.reminderId,
@@ -152,11 +140,11 @@ export async function deleteReminder(req, res) {
     }
     return res.json({ message: "Reminder deleted." });
   } catch (error) {
-    return handleError(res, error, "Could not delete the reminder.");
+    return next(error);
   }
 }
 
-export async function completeReminder(req, res) {
+export async function completeReminder(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOne({
       _id: req.params.reminderId,
@@ -176,10 +164,10 @@ export async function completeReminder(req, res) {
     await reminder.save();
     return res.json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not complete the reminder.");
+    return next(error);
   }
 }
-export async function getReminderById(req, res) {
+export async function getReminderById(req, res, next) {
   try {
     const reminder = await MaintenanceReminder.findOne({
       _id: req.params.reminderId,
@@ -190,6 +178,6 @@ export async function getReminderById(req, res) {
     }
     return res.json({ reminder });
   } catch (error) {
-    return handleError(res, error, "Could not load the reminder.");
+    return next(error);
   }
 }

@@ -7,14 +7,14 @@ import authRoutes from "./routes/auth/auth.routes.js";
 import userRoutes from "./routes/user/user.routes.js";
 import adminRoutes from "./routes/admin/admin.routes.js";
 import vehicleRoutes from "./routes/vehicle/vehicle.routes.js";
-import expenseRoutes from "./routes/expense/expense.routes.js";
-
 import serviceRoutes from "./routes/service/service.routes.js";
 import reportRoutes from "./routes/report/report.routes.js";
 import reminderRoutes from "./routes/reminder/reminder.routes.js";
 import bookingRoutes from "./routes/booking/booking.routes.js";
 import invoiceRoutes from "./routes/invoice/invoice.routes.js";
 import reviewRoutes from "./routes/review/review.routes.js";
+import expenseRoutes from "./routes/expense/expense.routes.js";
+import errorhandle from "./middlewares/errorhandler.middleware.js";
 const app = express();
 const port = process.env.PORT || 3000;
 const allowedOrigins = new Set(
@@ -70,6 +70,15 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+app.use((req, res) => {
+  return res.status(404).json({
+    status: 404,
+    message: "route doesnt exist",
+    data: null,
+  });
+});
+
+app.use(errorhandle);
 app.use((error, _req, res, _next) => {
   if (error instanceof SyntaxError && "body" in error) {
     return res.status(400).json({ message: "Invalid JSON body." });
@@ -88,4 +97,5 @@ startServer().catch((error) => {
   console.error(error.message);
   process.exit(1);
 });
+
 export default app;

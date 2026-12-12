@@ -4,7 +4,7 @@ import { Booking } from "../../models/booking/booking.model.js";
 import { ServiceCenter } from "../../models/center/center.model.js";
 
 // POST /api/reviews    body: { booking, rating, comment? }
-export const createReview = async (req, res) => {
+export const createReview = async (req, res, next) => {
   try {
     const { booking: bookingId, rating, comment } = req.body;
 
@@ -50,17 +50,12 @@ export const createReview = async (req, res) => {
       comment: review.comment,
     });
   } catch (error) {
-    if (error.code === 11000) {
-      return res
-        .status(400)
-        .json({ message: "You already reviewed this booking." });
-    }
-    return res.status(400).json({ message: error.message });
+    return next(error);
   }
 };
 
 // GET /api/reviews?center=<centerId>
-export const getReviews = async (req, res) => {
+export const getReviews = async (req, res, next) => {
   try {
     const filter = {};
 
@@ -85,12 +80,12 @@ export const getReviews = async (req, res) => {
 
     return res.status(200).json(reviews);
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return next(error);
   }
 };
 
 // GET /api/reviews/:id
-export const getReviewById = async (req, res) => {
+export const getReviewById = async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid review id." });
@@ -107,12 +102,12 @@ export const getReviewById = async (req, res) => {
 
     return res.status(200).json(review);
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return next(error);
   }
 };
 
 // PUT /api/reviews/:id
-export const updateReview = async (req, res) => {
+export const updateReview = async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid review id." });
@@ -136,12 +131,12 @@ export const updateReview = async (req, res) => {
 
     return res.status(200).json(updated);
   } catch (error) {
-    return res.status(400).json({ message: error.message });
+    return next(error);
   }
 };
 
 // DELETE /api/reviews/:id
-export const deleteReview = async (req, res) => {
+export const deleteReview = async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid review id." });
@@ -162,6 +157,6 @@ export const deleteReview = async (req, res) => {
 
     return res.status(200).json({ message: "Review deleted." });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return next(error);
   }
 };
